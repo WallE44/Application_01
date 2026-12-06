@@ -6,6 +6,7 @@ import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { serve } from '../../scripts/serve.mjs';
 import { openMeteoJson } from '../helpers/fake-weather.mjs';
+import { GARES, respond } from '../helpers/fake-sncf.mjs';
 
 const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
@@ -27,6 +28,10 @@ export const S21_ULTRA = {
 
 export const NANTES_HOME = { label: '1 Place Royale 44000 Nantes', lat: 47.2153, lon: -1.5585 };
 export const NANTES_WORK = { label: '2 Rue de la Géraudière 44300 Nantes', lat: 47.2557, lon: -1.5276 };
+export const WP_COMMERCE = { label: 'Place du Commerce 44000 Nantes', lat: 47.2131, lon: -1.5604 };
+export const WP_ERDRE = { label: 'Quai de Versailles 44000 Nantes', lat: 47.2253, lon: -1.5522 };
+export const MONDAY_0700 = new Date(2026, 11, 7, 7, 0); // lundi 07/12/2026 07:00 (Paris)
+export const FRIDAY_DEC_0700 = new Date(2026, 11, 11, 7, 0);
 export const FRIDAY_0700 = new Date(2026, 10, 27, 7, 0); // vendredi 27/11/2026 07:00 (Paris)
 export const SATURDAY_0700 = new Date(2026, 10, 28, 7, 0);
 
@@ -46,6 +51,9 @@ export async function startEnv({ persistent = false, userDataDir } = {}) {
     weatherDown: false,
     weatherCalls: [],
     addressCalls: [],
+    sncf: {}, // scénario API SNCF simulée (voir tests/helpers/fake-sncf.mjs)
+    sncfCalls: [],
+    stationsCalls: 0,
     externalRequests: [],
   };
   const options = { ...S21_ULTRA, permissions: ['geolocation', 'notifications'], geolocation: { latitude: NANTES_HOME.lat, longitude: NANTES_HOME.lon } };
@@ -90,6 +98,8 @@ export async function installRoutes(env) {
     if (url.pathname.includes('reverse')) features = [NANTES_HOME];
     else if (q.includes('royale')) features = [NANTES_HOME];
     else if (q.includes('raudi')) features = [NANTES_WORK];
+    else if (q.includes('commerce')) features = [WP_COMMERCE];
+    else if (q.includes('versailles')) features = [WP_ERDRE];
     await route.fulfill({
       json: { type: 'FeatureCollection', features: features.map((f) => ({ type: 'Feature', geometry: { type: 'Point', coordinates: [f.lon, f.lat] }, properties: { label: f.label } })) },
       headers: { 'access-control-allow-origin': '*' },
@@ -97,6 +107,20 @@ export async function installRoutes(env) {
   };
   await ctx.route('https://api-adresse.data.gouv.fr/**', addr);
   await ctx.route('https://data.geopf.fr/**', addr);
+  const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': 'Authorization', 'access-control-allow-methods': 'GET, OPTIONS' };
+  await ctx.route('https://api.sncf.com/**', async (route) => {
+    const req = route.request();
+    if (req.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors });
+    const authorization = (await req.allHeaders()).authorization;
+    env.sncfCalls.push({ url: req.url(), authorization });
+    if (env.sncf.down) return route.abort('internetdisconnected');
+    const { status, json } = respond(req.url(), authorization, env.sncf);
+    await route.fulfill({ status, json, headers: cors });
+  });
+  await ctx.route('https://data.sncf.com/**', async (route) => {
+    env.stationsCalls++;
+    await route.fulfill({ json: GARES, headers: cors });
+  });
   await ctx.route('https://tile.openstreetmap.org/**', (route) => route.fulfill({ body: PNG_1PX, contentType: 'image/png' }));
 }
 

@@ -60,5 +60,6 @@ export const KEYS = Object.freeze({
   notify: 'notify',
   trip: (userId) => `trip:${userId}`,
   forecast: (userId) => `forecast:${userId}`,
+  trains: (userId) => `trains:${userId}`,
   loginGuard: 'loginGuard',
 });

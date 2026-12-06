@@ -5,7 +5,7 @@ import { idbStore } from './js/core/store.js';
 
 // ANO-03 : le workflow de publication remplace cette valeur par « version-commit » à chaque déploiement,
 // ce qui installe un nouveau cache et livre la nouvelle version sur le téléphone.
-const VERSION = 'v1.0.1';
+const VERSION = 'v2.0.0';
 const CACHE = `pluie-trajet-${VERSION}`;
 const SHELL = [
   './',
@@ -26,7 +26,9 @@ const SHELL = [
   'js/core/rules.js',
   'js/core/service.js',
   'js/core/settings.js',
+  'js/core/stations.js',
   'js/core/store.js',
+  'js/core/trains.js',
   'js/core/weather.js',
   'js/ui/app.js',
   'js/ui/dom.js',

@@ -45,3 +45,12 @@ export function routeDistanceKm(a, b, detourCoef) {
   if (!Number.isFinite(detourCoef) || detourCoef <= 0) throw new Error('Coefficient de détour invalide');
   return haversineKm(a, b) * detourCoef;
 }
+
+/** RG-01 (v2) : distances cumulées à vol d'oiseau le long d'une suite de points (0 pour le premier), en km. */
+export function cumulativeKm(points) {
+  if (!Array.isArray(points) || points.length < 2) throw new Error('Au moins 2 points sont nécessaires');
+  const out = [0];
+  for (let i = 1; i < points.length; i++) out.push(out[i - 1] + haversineKm(points[i - 1], points[i]));
+  return out;
+}
+

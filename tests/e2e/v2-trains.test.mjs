@@ -1,0 +1,232 @@
+// Tests fonctionnels v2 : trains (API SNCF simulée), points de passage, vue « Demain », clé SNCF.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { dumpDb, fillTrip, FRIDAY_DEC_0700, MONDAY_0700, setClock, setupAdmin, shot, startEnv } from './helpers.mjs';
+
+const KEY = 'cle-test-0123456789';
+
+async function withEnv(fn, { clock = MONDAY_0700 } = {}) {
+  const env = await startEnv();
+  env.weatherStart = new Date(clock.getFullYear(), clock.getMonth(), clock.getDate());
+  try {
+    await setClock(env, clock);
+    await fn(env);
+    assert.deepEqual(env.pageErrors ?? [], [], 'aucune erreur JavaScript');
+  } finally {
+    await env.close();
+  }
+}
+const homeReady = (page) => page.waitForSelector('#refresh:not([disabled])');
+
+async function setKey(page, base, key = KEY) {
+  await page.goto(base + '#/admin/parametres');
+  await page.waitForSelector('#p-sncfKey');
+  await page.fill('#p-sncfKey', key);
+  await page.click('#save-params');
+  await page.waitForSelector('#params-msg .alert.success');
+}
+
+/** Trajet A→B (Nantes) avec le train Saint-Nazaire → gare la plus proche de A. */
+async function tripWithTrain(page) {
+  await page.waitForSelector('#train-on');
+  await page.check('#train-on');
+  await page.fill('#station-from', 'Saint-Naz');
+  await page.click('#sugg-station-from button:has-text("Saint-Nazaire")');
+  await page.waitForFunction(() => /Nantes/.test(document.querySelector('#label-station-to').textContent));
+}
+
+/** Trajet complet avec train (A renseigné d'abord pour la proposition de gare d'arrivée). */
+async function fullTrip(page) {
+  await page.waitForSelector('#addr-a');
+  await page.fill('#addr-a', 'place royale');
+  await page.click('#sugg-a button:has-text("Place Royale")');
+  await tripWithTrain(page);
+  await fillTrip(page);
+}
+
+test('EXG-25 clé SNCF masquée, testée, absente des journaux ; CSP limitée aux domaines SNCF', () =>
+  withEnv(async ({ page, base, sncfCalls }) => {
+    await setupAdmin(page, base);
+    await page.goto(base + '#/admin/parametres');
+    await page.waitForSelector('#p-sncfKey');
+    assert.equal(await page.getAttribute('#p-sncfKey', 'type'), 'password', 'champ masqué');
+    await page.fill('#p-sncfKey', 'mauvaise-cle');
+    const t0 = Date.now();
+    await page.click('#test-key');
+    await page.waitForSelector('#key-result.bad');
+    assert.match(await page.textContent('#key-result'), /Clé refusée/);
+    await page.fill('#p-sncfKey', KEY);
+    await page.click('#test-key');
+    await page.waitForSelector('#key-result.ok');
+    assert.ok(Date.now() - t0 < 10000, 'réponse en moins de 10 s');
+    assert.match(await page.textContent('#key-result'), /Clé valide/);
+    assert.ok(sncfCalls.every((c) => !c.url.includes(KEY)), 'clé jamais dans l’URL');
+    await page.click('#save-params');
+    await page.waitForSelector('#params-msg .alert.success');
+    await shot(page, 'v2-01-parametres-trains');
+    const db = await dumpDb(page);
+    assert.equal(db.settings.sncfKey, KEY);
+    assert.ok(db.logs.every((l) => !l.message.includes(KEY)), 'ENF-10 : clé absente des journaux');
+    const csp = await page.getAttribute('meta[http-equiv=Content-Security-Policy]', 'content');
+    const connect = csp.match(/connect-src ([^;]+);/)[1].split(' ');
+    assert.deepEqual(connect, ["'self'", 'https://api.open-meteo.com', 'https://api-adresse.data.gouv.fr', 'https://data.geopf.fr', 'https://api.sncf.com', 'https://data.sncf.com']);
+  }));
+
+test('EXG-17 à EXG-19 / EXG-24 Mon trajet : gares, marge, 5 points de passage', () =>
+  withEnv(async (env) => {
+    const { page, base } = env;
+    await setupAdmin(page, base);
+    await page.fill('#addr-a', 'place royale');
+    await page.click('#sugg-a button:has-text("Place Royale")');
+    await page.fill('#addr-b', 'geraudiere');
+    await page.click('#sugg-b button:has-text("Géraudière")');
+    await tripWithTrain(page);
+    assert.match(await page.textContent('#label-station-from'), /Saint-Nazaire \(code UIC 87481705\)/);
+    assert.match(await page.textContent('#label-station-to'), /Nantes \(code UIC 87481002\) · gare la plus proche de A/);
+    assert.equal(await page.inputValue('#train-margin'), '5', 'marge par défaut 5 min');
+    // Autre gare d'arrivée choisie à la main
+    await page.fill('#station-to', 'Chantenay');
+    await page.click('#sugg-station-to button:has-text("Chantenay")');
+    assert.doesNotMatch(await page.textContent('#label-station-to'), /plus proche/);
+    await page.click('#nearest-to');
+    await page.waitForFunction(() => /Nantes .*plus proche/.test(document.querySelector('#label-station-to').textContent));
+    // Marge hors bornes refusée
+    await page.fill('#train-margin', '61');
+    await page.click('#save-trip');
+    assert.match(await page.textContent('#trip-msg'), /Marge de correspondance/);
+    await page.fill('#train-margin', '5');
+    // Points de passage : 5 acceptés, le 6e refusé
+    for (const q of ['place du commerce', 'quai de versailles', 'place du commerce', 'quai de versailles', 'place du commerce']) {
+      await page.fill('#addr-wp', q);
+      await page.click('#sugg-wp button');
+    }
+    assert.equal(await page.locator('#waypoints li').count(), 5);
+    await page.fill('#addr-wp', 'quai de versailles');
+    await page.click('#sugg-wp button');
+    assert.match(await page.textContent('#wp-msg'), /5 points de passage au maximum/);
+    // Suppression, déplacement
+    await page.click('#wp-del-5');
+    await page.click('#wp-del-4');
+    await page.click('#wp-del-3');
+    assert.match(await page.textContent('#waypoints li:nth-child(1)'), /Commerce/);
+    await page.click('#wp-up-2');
+    assert.match(await page.textContent('#waypoints li:nth-child(1)'), /Versailles/);
+    await page.click('#wp-down-1');
+    assert.match(await page.textContent('#waypoints li:nth-child(1)'), /Commerce/);
+    // La carte trace A → P1 → P2 → B
+    await page.waitForSelector('#map path.leaflet-interactive');
+    await shot(page, 'v2-02-mon-trajet-train-points');
+    await page.click('#save-trip');
+    await page.waitForSelector('text=Trajet enregistré.');
+    const db = await dumpDb(page);
+    const trip = Object.entries(db).find(([k]) => k.startsWith('trip:'))[1];
+    assert.deepEqual(trip.train.from, { name: 'Saint-Nazaire', uic: '87481705', lat: 47.286412, lon: -2.211096 });
+    assert.equal(trip.train.to.uic, '87481002');
+    assert.equal(trip.train.marginMin, 5);
+    assert.deepEqual(trip.waypoints.map((w) => w.label), ['Place du Commerce 44000 Nantes', 'Quai de Versailles 44000 Nantes']);
+    assert.equal(env.stationsCalls, 1, 'liste des gares téléchargée une seule fois');
+    // ENF-09 : les coordonnées de A ne partent pas vers les services SNCF
+    assert.ok(env.externalRequests.filter((u) => u.includes('sncf.com')).every((u) => !/lat|lon|47\.21/.test(u)));
+  }));
+
+test('EXG-20 à EXG-22 accueil : trains du matin et du soir, ordre de la journée, retards', () =>
+  withEnv(async (env) => {
+    const { page, base } = env;
+    await setupAdmin(page, base);
+    await fullTrip(page); // matin 08:00, soir 17:30 : limite du matin 07:55
+    await setKey(page, base);
+    // 1er train du matin en retard (correspondance compromise), 2e train du soir supprimé
+    env.sncf = { overrides: { morning: { 858103: { delay: 30 } }, evening: { 858158: { cancelled: true } } } };
+    await page.goto(base + '#/accueil');
+    await homeReady(page);
+    const ids = await page.$$eval('main section.card, main .card', (els) => els.map((e) => e.id || e.querySelector('table')?.dataset.leg || ''));
+    assert.deepEqual(ids.filter(Boolean), ['train-morning', 'verdict', 'aller', 'retour', 'train-evening'], 'ordre de la journée');
+    const morning = await page.$$eval('#train-morning li.train', (els) => els.map((e) => [e.dataset.rank, e.dataset.state, e.dataset.compromised ?? '', e.textContent]));
+    assert.equal(morning.length, 2);
+    assert.equal(morning[0][0], '0');
+    assert.match(morning[0][3], /06:45 → 07:28/);
+    assert.match(morning[0][3], /retard de 30 min · correspondance compromise/);
+    assert.equal(morning[0][2], '1');
+    assert.match(morning[1][3], /07:15 → 07:58.*secours/);
+    assert.equal(morning[1][2], '', '2e train jamais « compromise »');
+    assert.match(await page.textContent('#train-morning-limit'), /au plus tard à 07:55/);
+    assert.match(await page.textContent('#train-morning .source'), /Selon SNCF, mis à jour à 07:00/);
+    const evening = await page.$$eval('#train-evening li.train', (els) => els.map((e) => [e.dataset.state, e.textContent]));
+    assert.match(evening[0][1], /18:05 → 18:48/);
+    assert.equal(evening[1][0], 'cancelled');
+    assert.match(evening[1][1], /supprimé/);
+    assert.ok(env.sncfCalls.every((c) => c.authorization === KEY));
+    await shot(page, 'v2-03-accueil-trains');
+    // RG-16 : pas de nouvel appel dans les 2 minutes
+    const n = env.sncfCalls.length;
+    await page.click('#refresh');
+    await homeReady(page);
+    assert.equal(env.sncfCalls.length, n);
+    // EXG-12 : sans réseau, derniers trains affichés
+    await setClock(env, new Date(MONDAY_0700.getTime() + 5 * 60e3));
+    env.sncf = { down: true };
+    env.weatherDown = true;
+    await page.click('#refresh');
+    await page.waitForSelector('#train-morning :text("derniers trains connus")');
+    await homeReady(page);
+    assert.equal(await page.locator('#train-morning li.train').count(), 2);
+    assert.match(await page.textContent('#train-morning'), /derniers trains connus/);
+  }));
+
+test('EXG-23 / RG-15 vue « Demain » le lundi, absente le vendredi', () =>
+  withEnv(async (env) => {
+    const { page, base } = env;
+    await setupAdmin(page, base);
+    await fullTrip(page);
+    await setKey(page, base);
+    await page.goto(base + '#/accueil');
+    await homeReady(page);
+    assert.match(await page.textContent('#tab-today + span'), /Aujourd’hui · lun 07\/12/);
+    await page.check('#tab-tomorrow', { force: true });
+    await page.waitForFunction(() => /Verdict de demain/.test(document.querySelector('main h2').textContent));
+    await homeReady(page);
+    assert.match(await page.textContent('#verdict'), /demain/);
+    assert.ok(env.sncfCalls.some((c) => c.url.includes('datetime=20261208T')), 'trains du mardi 08/12');
+    assert.equal(await page.locator('#train-morning li.train').count(), 2);
+    await shot(page, 'v2-04-accueil-demain');
+  }));
+
+test('RG-15 vendredi sans samedi travaillé : pas d’onglet « Demain »', () =>
+  withEnv(
+    async ({ page, base }) => {
+      await setupAdmin(page, base);
+      await fillTrip(page);
+      await page.goto(base + '#/accueil');
+      await homeReady(page);
+      assert.equal(await page.locator('#tab-tomorrow').count(), 0);
+      assert.equal(await page.locator('#train-morning').count(), 0, 'train non activé : pas de bloc');
+    },
+    { clock: FRIDAY_DEC_0700 },
+  ));
+
+test('EXG-26 / ENF-06 sans clé, clé refusée, API en panne : verdict affiché, message clair', () =>
+  withEnv(async (env) => {
+    const { page, base } = env;
+    await setupAdmin(page, base);
+    await fullTrip(page);
+    await page.goto(base + '#/accueil');
+    await homeReady(page);
+    assert.match(await page.textContent('#train-off'), /clé API SNCF n’est pas renseignée/);
+    assert.ok(await page.isVisible('#verdict'));
+    await setKey(page, base, 'cle-revoquee');
+    await page.goto(base + '#/accueil');
+    await homeReady(page);
+    assert.match(await page.textContent('#train-morning'), /clé API SNCF est refusée/);
+    assert.ok(await page.isVisible('#verdict'));
+    await setKey(page, base);
+    env.sncf = { status: 429 };
+    await page.goto(base + '#/accueil');
+    await homeReady(page);
+    assert.match(await page.textContent('#train-morning'), /quota/);
+    env.sncf = { noTrains: true };
+    await setClock(env, new Date(MONDAY_0700.getTime() + 3 * 60e3));
+    await page.reload();
+    await homeReady(page);
+    assert.match(await page.textContent('#train-morning'), /Aucun train direct trouvé entre Saint-Nazaire et Nantes/);
+    await shot(page, 'v2-05-sans-train');
+  }));

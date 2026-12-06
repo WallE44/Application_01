@@ -1,6 +1,6 @@
 // Notification quotidienne (EXG-11), partagée entre la page et le service worker.
 import { hourKey, shouldNotify } from './rules.js';
-import { getDayReport, loadSettings, notificationText } from './service.js';
+import { getDayReport, getTrainReport, loadSettings, notificationText } from './service.js';
 import { KEYS } from './store.js';
 
 /**
@@ -18,10 +18,17 @@ export async function maybeNotify({ store, logger, show, now = Date.now(), fetch
   // RG-07 : rafraîchissement avant la notification (repli sur le cache si pas de réseau)
   const report = await getDayReport({ store, logger, userId: cfg.userId, refresh: true, fetchImpl, now });
   if (report.status !== 'ok') return 'no-data';
+  // RG-16 / RG-17 : trains rafraîchis avant la notification ; sans données train, la ligne est omise.
+  let trains = null;
+  try {
+    trains = await getTrainReport({ store, logger, userId: cfg.userId, refresh: true, fetchImpl, now });
+  } catch (e) {
+    await logger?.log('error', `Trains : ${e.message}`);
+  }
   // Revérification après l'appel réseau : un autre déclencheur (page / service worker) a pu notifier entre-temps.
   const latest = await store.get(KEYS.notify);
   if (latest?.lastNotifiedDay === hourKey(date).slice(0, 10)) return 'not-due';
-  const { title, body } = notificationText(report);
+  const { title, body } = notificationText(report, trains);
   // Le jour est marqué AVANT l'affichage : une seule tentative par jour, jamais de doublon.
   await store.set(KEYS.notify, { ...latest, lastNotifiedDay: hourKey(date).slice(0, 10) });
   try {

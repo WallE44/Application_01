@@ -11,9 +11,15 @@ export const DEFAULT_SETTINGS = Object.freeze({
   notifyTime: '07:30',
   detourCoef: 1.3,
   weatherSource: 'open-meteo',
+  trainProvider: 'api-sncf',
+  sncfKey: '',
 });
 
 export const WEATHER_SOURCES = Object.freeze(['open-meteo']);
+/** v2 : fournisseur des données train (liste fermée, API SNCF seule en v2). */
+export const TRAIN_PROVIDERS = Object.freeze(['api-sncf']);
+/** Clé API SNCF : jeton sans espace (lettres, chiffres, tirets), 200 caractères au plus. */
+export const SNCF_KEY_RE = /^[A-Za-z0-9._~+/=-]{1,200}$/;
 
 const NUMERIC_BOUNDS = {
   speedWalk: [1, 10, 'Vitesse à pied'],
@@ -60,6 +66,18 @@ export function validateSettings(input) {
     errors.push('Source météo : seule Open-Meteo est disponible');
   } else {
     value.weatherSource = input.weatherSource;
+  }
+  if (!TRAIN_PROVIDERS.includes(input?.trainProvider ?? DEFAULT_SETTINGS.trainProvider)) {
+    errors.push('Fournisseur trains : seule l’API SNCF est disponible');
+  } else {
+    value.trainProvider = input?.trainProvider ?? DEFAULT_SETTINGS.trainProvider;
+  }
+  // RG-09 (v2) : seule exception aux champs obligatoires, la clé SNCF peut être vide (bloc train désactivé).
+  const key = String(input?.sncfKey ?? '').trim();
+  if (key !== '' && !SNCF_KEY_RE.test(key)) {
+    errors.push('Clé API SNCF : caractères non valides (copiez la clé reçue par e-mail, sans espace)');
+  } else {
+    value.sncfKey = key;
   }
   if (errors.length === 0 && !(value.rainAdvisedPct < value.rainRequiredPct)) {
     errors.push('Le seuil « conseillée » doit être inférieur au seuil « indispensable »');

@@ -1,10 +1,22 @@
 // Orchestration partagée entre l'interface et le service worker :
 // rafraîchissement météo, cache hors-ligne (EXG-12, RG-07) et calcul du verdict.
-import { computeDay, tripPoints } from './forecast.js';
-import { isStale, isWorkingDay } from './rules.js';
+import { computeDay, tripMetrics, tripPoints } from './forecast.js';
+import { addDays, hourKey, isStale, isWorkingDay } from './rules.js';
 import { withDefaults } from './settings.js';
 import { KEYS } from './store.js';
 import { fetchForecast } from './weather.js';
+import {
+  eveningLimit,
+  fetchTrains,
+  MORNING_WINDOW_MS,
+  morningLimit,
+  selectEvening,
+  selectMorning,
+  TRAIN_MIN_INTERVAL_MS,
+  TRAIN_STALE_AFTER_MS,
+  trainNotificationLine,
+  trainState,
+} from './trains.js';
 
 export const tripSignature = (trip) => tripPoints(trip).map((p) => `${p.lat.toFixed(4)},${p.lon.toFixed(4)}`).join('|');
 
@@ -18,11 +30,11 @@ export async function loadSettings(store) {
  * - en cas d'échec, utilise la dernière prévision en cache (horodatée).
  * Résultat : { status, result?, fetchedAt?, stale, error?, offline }
  */
-export async function getDayReport({ store, logger, userId, refresh = true, fetchImpl, now = Date.now() }) {
+export async function getDayReport({ store, logger, userId, refresh = true, fetchImpl, now = Date.now(), dayOffset = 0 }) {
   const trip = await store.get(KEYS.trip(userId));
   if (!trip) return { status: 'no-trip' };
   const settings = await loadSettings(store);
-  const day = new Date(now);
+  const day = addDays(new Date(now), dayOffset);
   if (!isWorkingDay(day, trip.workdays)) return { status: 'day-off' };
 
   const sig = tripSignature(trip);
@@ -35,7 +47,7 @@ export async function getDayReport({ store, logger, userId, refresh = true, fetc
       const { data } = await fetchForecast(tripPoints(trip), fetchImpl ? { fetchImpl } : undefined);
       cache = { sig, fetchedAt: now, weather: data };
       await store.set(KEYS.forecast(userId), cache);
-      await logger?.log('weather', 'Prévision Open-Meteo mise à jour (3 points)');
+      await logger?.log('weather', `Prévision Open-Meteo mise à jour (${data.length} points)`);
     } catch (e) {
       error = e.message;
       await logger?.log('error', `Météo : ${e.message}`);
@@ -59,8 +71,75 @@ export function stamp(ms) {
   return `${pad2(d.getDate())}/${pad2(d.getMonth() + 1)} à ${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
 }
 
-/** Texte de la notification quotidienne (EXG-11). */
-export function notificationText(report) {
+const DIR_LABEL = { morning: 'matin', evening: 'soir' };
+
+/**
+ * Trains d'un jour (EXG-20 à EXG-22, EXG-26, RG-11 à RG-16).
+ * Résultat : { status: 'off' | 'day-off' | 'no-key' | 'no-trip' | 'ok', morning?, evening? }
+ * Chaque sens : { from, to, limit, fetchedAt, stale, error, errorCode, trains: [{ train, state, rank }] }
+ */
+export async function getTrainReport({ store, logger, userId, refresh = true, fetchImpl, now = Date.now(), dayOffset = 0 }) {
+  const trip = await store.get(KEYS.trip(userId));
+  if (!trip) return { status: 'no-trip' };
+  if (!trip.train?.enabled) return { status: 'off' };
+  const day = addDays(new Date(now), dayOffset);
+  if (!isWorkingDay(day, trip.workdays)) return { status: 'day-off' };
+  const settings = await loadSettings(store);
+  if (!settings.sncfKey) return { status: 'no-key' };
+
+  const { durationMin } = tripMetrics(trip, settings);
+  const dayKey = hourKey(day).slice(0, 10);
+  const today = hourKey(new Date(now)).slice(0, 10);
+  const { from, to } = trip.train;
+  const dirs = {
+    morning: { from, to, limit: morningLimit(day, trip), select: selectMorning },
+    evening: { from: to, to: from, limit: eveningLimit(day, trip, durationMin), select: selectEvening },
+  };
+  const cache = (await store.get(KEYS.trains(userId))) || {};
+  for (const k of Object.keys(cache)) if (k.slice(0, 10) < today) delete cache[k]; // jours passés
+  let dirty = false;
+
+  const out = { status: 'ok', day: dayKey };
+  await Promise.all(
+    Object.entries(dirs).map(async ([dir, d]) => {
+      const cacheKey = `${dayKey}|${dir}`;
+      const sig = `${d.from.uic}>${d.to.uic}@${d.limit}`;
+      let entry = cache[cacheKey]?.sig === sig ? cache[cacheKey] : null;
+      let error = null;
+      let errorCode = null;
+      // RG-16 : au plus un appel par sens toutes les 2 min (cache)
+      if (refresh && (!entry || now - entry.fetchedAt >= TRAIN_MIN_INTERVAL_MS)) {
+        try {
+          const datetime = new Date(dir === 'morning' ? d.limit - MORNING_WINDOW_MS : d.limit);
+          const trains = await fetchTrains({ key: settings.sncfKey, fromUic: d.from.uic, toUic: d.to.uic, datetime, minJourneys: dir === 'morning' ? 6 : 4, fetchImpl });
+          entry = { sig, fetchedAt: now, trains };
+          cache[cacheKey] = entry;
+          dirty = true;
+          await logger?.log('train', `API SNCF : ${trains.length} train(s) ${d.from.name} → ${d.to.name} (${DIR_LABEL[dir]} du ${dayKey.slice(8, 10)}/${dayKey.slice(5, 7)})`);
+        } catch (e) {
+          error = e.message;
+          errorCode = e.code ?? 'error';
+          await logger?.log('error', `API SNCF (${DIR_LABEL[dir]}) : ${e.message}`);
+        }
+      }
+      const res = { from: d.from, to: d.to, limit: d.limit, error, errorCode, fetchedAt: entry?.fetchedAt ?? null, stale: false, trains: [] };
+      if (entry) {
+        res.stale = now - entry.fetchedAt > TRAIN_STALE_AFTER_MS;
+        const { first, second } = d.select(entry.trains, d.limit);
+        res.firstMissing = !first;
+        res.trains = [first, second]
+          .map((train, rank) => (train ? { train, rank, state: trainState(train, { kind: dir, rank, limit: d.limit }) } : null))
+          .filter(Boolean);
+      }
+      out[dir] = res;
+    }),
+  );
+  if (dirty) await store.set(KEYS.trains(userId), cache);
+  return out;
+}
+
+/** Texte de la notification quotidienne (EXG-11, RG-17). `trains` : résultat de getTrainReport (optionnel). */
+export function notificationText(report, trains) {
   const r = report.result;
   const title = `Pluie : ${r.verdict.levelInfo.label.toLowerCase()} (${r.verdict.maxProb} %)`;
   const advice =
@@ -71,5 +150,9 @@ export function notificationText(report) {
         : 'Pas besoin de vêtements de pluie aujourd’hui.';
   // ANO-10 : une prévision ancienne (pas de réseau) est signalée dans la notification
   const old = report.stale && Number.isFinite(report.fetchedAt) ? ` Prévision du ${stamp(report.fetchedAt)}, non mise à jour.` : '';
-  return { title, body: `${advice} ${r.gloves.label}.${old}` };
+  const lines = [`${advice} ${r.gloves.label}.${old}`];
+  // RG-17 : ligne train = 1er train du matin (RG-12) ; omise sans données train.
+  const first = trains?.status === 'ok' ? trains.morning?.trains?.find((t) => t.rank === 0) : null;
+  if (first) lines.push(trainNotificationLine(first.train, first.state));
+  return { title, body: lines.join('\n') };
 }
