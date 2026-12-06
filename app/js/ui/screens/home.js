@@ -12,6 +12,8 @@ const ADVICE = [
 
 // Onglet choisi, conservé pendant la session (retour sur l'accueil)
 let selectedOffset = 0;
+// Numéro du dernier rendu lancé : un rendu plus ancien (double appui sur Actualiser) n'écrit plus l'écran.
+let renderSeq = 0;
 
 /** EXG-12 / ANO-04 : la date est ajoutée quand la mise à jour n'est pas du jour. */
 function updatedLabel(fetchedAt) {
@@ -93,7 +95,6 @@ function trainItem({ train, state, rank }, dir) {
       { class: 'muted small' },
       `${train.mode} ${train.number}`,
       real ? ` · temps réel ${fmtTime(train.dep)} → ${fmtTime(train.arr)}` : '',
-      train.transfers.length ? ` · ${train.transfers.length} correspondance${train.transfers.length > 1 ? 's' : ''} à ${train.transfers.join(', ')}` : '',
       rank === 1 ? (dir === 'morning' ? ' · train suivant (secours)' : ' · train suivant') : '',
     ),
   );
@@ -159,9 +160,10 @@ function tabs(views, offset, onSelect, now) {
   );
 }
 
-async function draw(view, ctx, { report, trains, offset, views, refreshing }) {
+async function draw(view, ctx, { report, trains, offset, views, refreshing, isCurrent = () => true }) {
   const settings = await loadSettings(ctx.store);
   const trip = await ctx.store.get(KEYS.trip(ctx.user.id));
+  if (!isCurrent()) return;
   const now = new Date();
   const title = h('h2', {}, offset ? 'Verdict de demain' : 'Verdict du jour');
   const tabBar = tabs(views, offset, (o) => {
@@ -225,12 +227,14 @@ export async function renderHome(view, ctx) {
   const views = trip ? homeViews(new Date(), trip.workdays) : [];
   if (!views.some((v) => v.offset === selectedOffset)) selectedOffset = 0;
   const offset = selectedOffset;
-  const state = { offset, views };
-  const isCurrent = () => view.isConnected && selectedOffset === offset;
+  const seq = ++renderSeq;
+  const isCurrent = () => view.isConnected && selectedOffset === offset && seq === renderSeq;
+  const state = { offset, views, isCurrent };
 
   // 1. Affichage immédiat depuis les caches (rapide et hors-ligne : ENF-04, EXG-12)
   const cached = await getDayReport({ ...base, refresh: false, dayOffset: offset });
   const cachedTrains = await getTrainReport({ ...base, refresh: false, dayOffset: offset }).catch(() => null);
+  if (!isCurrent()) return;
   if (cached.status === 'no-trip' || cached.status === 'day-off') return draw(view, ctx, { ...state, report: cached, refreshing: false });
   if (cached.status === 'ok') await draw(view, ctx, { ...state, report: cached, trains: cachedTrains?.status === 'ok' && cachedTrains.morning.fetchedAt ? cachedTrains : null, refreshing: true });
   else mount(view, h('h2', {}, offset ? 'Verdict de demain' : 'Verdict du jour'), h('p', { class: 'muted' }, 'Récupération de la météo…'));

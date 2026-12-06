@@ -1,4 +1,4 @@
-# Application_01 · Cahier de développement v2.0.1
+# Application_01 · Cahier de développement v2.0.2
 
 Rédigé par Dev_A le 06/12/2026, d'après l'EDB v2 v1.0 et la SDB v2 v1.0 validées par user_01 le 06/12/2026 (contenu des EDB v2 v0.3 et SDB v2 v0.2). Ce cahier trace chaque exigence nouvelle ou modifiée de la SDB v2 jusqu'à sa preuve. Il est soumis à la validation de user_01 avant la recette (Rec_A). Le cahier de la v1 (v1.0.1) reste dans [cahier-de-dev-v1.md](cahier-de-dev-v1.md) : les exigences reprises sans changement y sont tracées, et leurs tests passent toujours (non-régression).
 
@@ -89,18 +89,18 @@ Légende : **U** = test unitaire (`tests/unit/v2-*.test.mjs`), **F** = test fonc
 | ENF-10 | Clé : téléphone seulement, jamais dans le dépôt, les journaux, une URL, une capture ; masquée | U et F : clé absente des URL et des journaux, champ de type mot de passe ; aucune clé dans le dépôt (clé de test fictive) | Validé |
 | ENF-11 | Version 2.0.0, nouveau service worker, données v1 conservées | U « RG-09 v2 paramètres… données v1 conservées » ; trajet v1 complété à la lecture (train désactivé, 0 point de passage) ; REC-T06 v1 (nouvelle version livrée) | Validé en simulation, **A : passage réel v1.0.1 → v2.0.0 sur le téléphone** |
 
-## 6. Interprétations à valider par user_01
+## 6. Interprétations validées par user_01 le 06/12/2026
 
-Ces points précisent ce que la SDB v2 ne dit pas.
+Ces points précisent ce que la SDB v2 ne dit pas. user_01 les a tous acceptés le 06/12/2026, sauf I-04, modifié : **trains directs seulement**.
 
 | N° | Sujet | Choix de Dev_A |
 | --- | --- | --- |
 | I-01 | Mesure du retard (RG-14) | Le matin, retard à l'**arrivée** en gare (c'est elle qui compte pour enchaîner avec A→B). Le soir, retard au **départ** (heure où il faut être en gare). |
 | I-02 | Train absent du temps réel sans être signalé supprimé | Affiché « horaire théorique » plutôt que « à l'heure », pour ne pas affirmer une information non publiée. C'est aussi l'état des trains de la vue « Demain » tant que la SNCF n'a rien publié. |
 | I-03 | Aucun train n'arrive avant la limite du matin | Message « Aucun train n'arrive avant HH:MM. Train suivant : » puis le premier train après la limite, présenté comme secours. |
-| I-04 | Train avec correspondance | Affiché avec « 1 correspondance à <gare> » ; il compte comme un train pour RG-12 et RG-13. |
+| I-04 | Train avec correspondance | **Décision user_01 : oublier les correspondances, trains directs seulement.** La recherche demande `max_nb_transfers=0` et tout itinéraire avec correspondance est ignoré (preuve U « Lecture des itinéraires : … trains directs seulement (I-04) », U « ENF-09 / ENF-10 URL »). L'EDB v2 (« train avec correspondance affiché ») est à corriger par manager_A. |
 | I-05 | Bus et cars TER | Exclus de la recherche (hors périmètre). |
-| I-06 | Limite du soir | Arrondie à la minute supérieure (18:29:20 → 18:30). |
+| I-06 | Limite du soir | Arrondie à la minute supérieure (18:29:20 → 18:30). Validé : le détail à la minute suffit. |
 | I-07 | Gare d'arrivée proposée | Recalculée quand A change, tant que user_01 n'a pas choisi une autre gare à la main ; bouton pour revenir à la proposition. |
 | I-08 | Gares à plusieurs codes UIC | Le premier code de la liste open data est retenu (cas de quelques grandes gares, pas de Saint-Nazaire ni de Nantes). |
 | I-09 | Points de passage | Nommés P1 à P5 dans l'ordre du trajet A→B (adresse en info-bulle) ; avec au moins un point, le point automatique à mi-parcours disparaît. |
@@ -117,6 +117,7 @@ Ces points précisent ce que la SDB v2 ne dit pas.
 
 | Anomalie | Correction | Test |
 | --- | --- | --- |
+| Deux rendus de l'accueil en même temps (double appui sur « Actualiser ») : le plus ancien pouvait réafficher « Mise à jour… » par-dessus le plus récent | Chaque rendu porte un numéro ; seul le dernier lancé écrit l'écran | F « EXG-20 à EXG-22 », 6 passages consécutifs OK |
 | Test fonctionnel instable : après « Actualiser », l'attente pouvait trouver l'ancien bouton déjà actif | Le test attend le nouveau rendu (ancien bouton marqué) | F « EXG-20 à EXG-22 », 3 passages consécutifs OK |
 | Attribut `data-compromised="null"` posé sur les trains non concernés | Attribut posé seulement quand la correspondance est compromise | F « EXG-20 à EXG-22 » |
 | Libellé « prévu » trompeur pour l'heure temps réel | Renommé « temps réel HH:MM → HH:MM » | Capture v2-03 |
@@ -160,3 +161,4 @@ npm run test:recette   # 21 tests de recette v1 (non-régression)
 | v1.0.1 | 27/11/2026 | Dev_A | Corrections de la recette v1.0 |
 | v2.0 | 06/12/2026 | Dev_A | v2 : trains (API SNCF), gares, vue « Demain », 5 points de passage, d'après la SDB v2 v1.0 |
 | v2.0.1 | 06/12/2026 | Dev_A | Accueil réordonné à la demande de user_01 : pluie, trains, détail du trajet (section 8 bis) ; test « Actualiser » fiabilisé |
+| v2.0.2 | 06/12/2026 | Dev_A | Interprétations I-01 à I-12 validées par user_01 ; I-04 modifié : trains directs seulement ; rendus concurrents de l'accueil corrigés |

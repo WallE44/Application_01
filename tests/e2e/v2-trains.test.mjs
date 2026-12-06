@@ -172,6 +172,8 @@ test('EXG-20 à EXG-22 accueil : trains du matin et du soir, ordre de la journé
     env.sncf = { down: true };
     env.weatherDown = true;
     await refreshAndWait(page);
+    await page.waitForSelector('#train-morning :text("derniers trains connus")');
+    await homeReady(page);
     assert.equal(await page.locator('#train-morning li.train').count(), 2);
     assert.match(await page.textContent('#train-morning'), /derniers trains connus/);
   }));

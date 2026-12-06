@@ -47,6 +47,7 @@ export function buildJourneysUrl({ fromUic, toUic, datetime, freshness, minJourn
     min_nb_journeys: String(minJourneys),
     max_nb_journeys: String(minJourneys + 4),
     direct_path: 'none',
+    max_nb_transfers: '0', // trains directs seulement (décision user_01 du 06/12/2026, I-04)
   });
   for (const f of FORBIDDEN_MODES) p.append('forbidden_uris[]', f);
   return `${SNCF_API}/journeys?${p.toString()}`;
@@ -56,7 +57,8 @@ const NO_SOLUTION_IDS = new Set(['no_solution', 'date_out_of_bounds', 'no_origin
 
 /**
  * Lit une réponse « journeys ». Un itinéraire = un train (ou plusieurs avec correspondance).
- * Retourne [{ key, number, mode, depBase, arrBase, dep, arr, transfers, cancelled }].
+ * Seuls les trains directs sont gardés (décision user_01 du 06/12/2026).
+ * Retourne [{ key, number, mode, depBase, arrBase, dep, arr, cancelled }].
  */
 export function parseJourneys(json) {
   if (json == null || typeof json !== 'object') throw new TrainError('invalid', 'Réponse SNCF illisible');
@@ -71,7 +73,8 @@ export function parseJourneys(json) {
   const trains = [];
   for (const j of json.journeys) {
     const pts = (j?.sections ?? []).filter((s) => s?.type === 'public_transport');
-    if (pts.length === 0) continue;
+    // Trains directs seulement (I-04) : un itinéraire avec correspondance est ignoré.
+    if (pts.length !== 1) continue;
     const first = pts[0];
     const last = pts[pts.length - 1];
     const info = first.display_informations ?? {};
@@ -84,7 +87,7 @@ export function parseJourneys(json) {
     const key = `${number}|${depBase}`;
     if (seen.has(key)) continue;
     seen.add(key);
-    const linked = pts.flatMap((s) => (s.display_informations?.links ?? []).filter((l) => l?.type === 'disruption').map((l) => l.id));
+    const linked = (info.links ?? []).filter((l) => l?.type === 'disruption').map((l) => l.id);
     trains.push({
       key,
       number,
@@ -93,7 +96,6 @@ export function parseJourneys(json) {
       arrBase,
       dep,
       arr,
-      transfers: pts.slice(1).map((s) => String(s.from?.stop_point?.name ?? s.from?.name ?? '?')),
       cancelled: j.status === 'NO_SERVICE' || linked.some((id) => noService.has(id)),
     });
   }

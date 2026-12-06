@@ -46,11 +46,12 @@ test('ENF-09 / ENF-10 URL : seuls les codes des 2 gares et la date partent, jama
   assert.equal(u.searchParams.get('datetime'), '20261207T055500');
   assert.equal(u.searchParams.get('data_freshness'), 'realtime');
   assert.equal(u.searchParams.get('min_nb_journeys'), '6');
+  assert.equal(u.searchParams.get('max_nb_transfers'), '0', 'trains directs seulement');
   assert.deepEqual(u.searchParams.getAll('forbidden_uris[]'), ['physical_mode:Bus', 'physical_mode:Coach', 'physical_mode:Taxi']);
   assert.doesNotMatch(url, /lat|lon|cle|key|token/i);
 });
 
-test('Lecture des itinéraires : numéro, horaires, correspondance, suppression', () => {
+test('Lecture des itinéraires : numéro, horaires, trains directs seulement (I-04), suppression', () => {
   const trains = parseJourneys(
     journeysJson([
       train(MON, '07:42', '08:25', '858107'),
@@ -59,10 +60,10 @@ test('Lecture des itinéraires : numéro, horaires, correspondance, suppression'
       train(MON, '07:42', '08:25', '858107'), // doublon ignoré
     ]),
   );
-  assert.equal(trains.length, 3);
-  assert.deepEqual(trains[0], { key: `858107|${t('07:42')}`, number: '858107', mode: 'TER', depBase: t('07:42'), arrBase: t('08:25'), dep: t('07:42'), arr: t('08:25'), transfers: [], cancelled: false });
+  assert.equal(trains.length, 2, 'le trajet avec correspondance à Savenay est ignoré');
+  assert.deepEqual(trains[0], { key: `858107|${t('07:42')}`, number: '858107', mode: 'TER', depBase: t('07:42'), arrBase: t('08:25'), dep: t('07:42'), arr: t('08:25'), cancelled: false });
   assert.equal(trains[1].cancelled, true);
-  assert.deepEqual(trains[2].transfers, ['Savenay']);
+  assert.ok(trains.every((x) => x.number !== '858111'));
   // Suppression signalée par une perturbation NO_SERVICE liée au train, sans statut sur l'itinéraire
   const j = journeysJson([train(MON, '08:15', '08:58', '858109', { cancelled: true })]);
   j.journeys[0].status = '';
@@ -72,7 +73,7 @@ test('Lecture des itinéraires : numéro, horaires, correspondance, suppression'
     journeys: [
       { sections: [{ type: 'street_network' }] },
       { sections: [{ type: 'public_transport', departure_date_time: 'x', arrival_date_time: 'y' }] },
-      { sections: [{ type: 'public_transport', departure_date_time: '20261207T070000', arrival_date_time: '20261207T074000', from: { name: 'A' } }, { type: 'public_transport', departure_date_time: '20261207T075000', arrival_date_time: '20261207T081000', from: {} }] },
+      { sections: [{ type: 'public_transport', departure_date_time: '20261207T070000', arrival_date_time: '20261207T074000', from: { name: 'A' } }] },
       {},
       null,
     ],
@@ -81,7 +82,6 @@ test('Lecture des itinéraires : numéro, horaires, correspondance, suppression'
   assert.equal(r.length, 1);
   assert.equal(r[0].number, '?');
   assert.equal(r[0].mode, 'Train');
-  assert.deepEqual(r[0].transfers, ['?']);
   assert.equal(parseJourneys({ journeys: [{ sections: [{ type: 'public_transport', departure_date_time: '20261207T070000', arrival_date_time: '20261207T074000', display_informations: { label: 'TER', physical_mode: 'Train' } }] }] })[0].number, 'TER');
   // Aucune solution : liste vide ; réponse inattendue : erreur
   assert.deepEqual(parseJourneys({ error: { id: 'no_solution' } }), []);
