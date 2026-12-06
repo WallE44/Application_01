@@ -10,7 +10,8 @@
     "test:unit": "TZ=Europe/Paris node --test --experimental-test-coverage --test-coverage-include='app/js/core/{geo,rules,forecast,settings,weather,stations,trains}.js' --test-coverage-lines=100 --test-coverage-branches=100 --test-coverage-functions=100 'tests/unit/*.test.mjs'",
     "test:unit:all": "TZ=Europe/Paris node --test --experimental-test-coverage --test-coverage-include='app/js/core/**' 'tests/unit/*.test.mjs'",
     "test:e2e": "TZ=Europe/Paris node --test --test-concurrency=1 'tests/e2e/*.test.mjs'",
-    "test:recette": "TZ=Europe/Paris node --test --test-concurrency=1 'tests/recette/*.test.mjs'"
+    "test:recette": "TZ=Europe/Paris node --test --test-concurrency=1 'tests/recette/*.test.mjs'",
+    "test:sncf": "TZ=Europe/Paris node --test --test-concurrency=1 'tests/sncf-reel/*.test.mjs'"
   },
   "engines": {
     "node": ">=22"

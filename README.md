@@ -46,6 +46,7 @@ npm start              # serveur local sur http://127.0.0.1:8080/
 npm run test:unit      # tests unitaires + couverture 100 % exigée sur les règles de calcul
 npm run test:e2e       # tests fonctionnels dans Chromium (viewport S21 Ultra), services externes simulés
 npm run test:recette   # tests de recette
+SNCF_KEY=<clé> npm run test:sncf   # tests sur l'API SNCF réelle (clé jamais écrite dans un fichier)
 npm test               # les trois
 ```
 

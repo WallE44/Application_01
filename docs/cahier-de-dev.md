@@ -1,4 +1,4 @@
-# Application_01 · Cahier de développement v2.0.2
+# Application_01 · Cahier de développement v2.0.3
 
 Rédigé par Dev_A le 06/12/2026, d'après l'EDB v2 v1.0 et la SDB v2 v1.0 validées par user_01 le 06/12/2026 (contenu des EDB v2 v0.3 et SDB v2 v0.2). Ce cahier trace chaque exigence nouvelle ou modifiée de la SDB v2 jusqu'à sa preuve. Il est soumis à la validation de user_01 avant la recette (Rec_A). Le cahier de la v1 (v1.0.1) reste dans [cahier-de-dev-v1.md](cahier-de-dev-v1.md) : les exigences reprises sans changement y sont tracées, et leurs tests passent toujours (non-régression).
 
@@ -130,6 +130,21 @@ L'écran Accueil de la SDB v2 prévoyait l'ordre de la journée (train du matin,
 
 Preuve : F « EXG-20 à EXG-22 accueil » (ordre contrôlé : verdict, train du matin, train du soir, aller, retour) ; capture v2-03.
 
+## 8 ter. Tests sur l'API SNCF réelle (demande de user_01 du 06/12/2026)
+
+user_01 demande des tests sur l'API SNCF réelle, en plus des réponses simulées, et **attend que l'API soit disponible (clé obtenue) avant de passer à la recette**. Ils sont dans `tests/sncf-reel/api-sncf-reelle.test.mjs` et se lancent avec `npm run test:sncf`. La clé est lue dans la variable d'environnement `SNCF_KEY` de la machine qui lance les tests. Elle n'est jamais écrite dans le dépôt, dans un fichier ni dans la sortie des tests (ENF-10). Ces tests ne tournent pas dans GitHub Actions, car la clé devrait y être stockée en secret, hors du téléphone.
+
+| Test | Contrôle | Clé |
+| --- | --- | --- |
+| R-01 | Liste des gares réelle : Saint-Nazaire = 87481705, Nantes = 87481002, gare la plus proche de la place Royale = Nantes | Non |
+| R-02 | Une clé invalide donne « Clé refusée » | Non |
+| R-03 | La clé de user_01 est acceptée en moins de 10 s (EXG-25) | Oui |
+| R-04 | Les identifiants `stop_area:SNCF:87481705` et `stop_area:SNCF:87481002` existent | Oui |
+| R-05 | Format réel de `/journeys`, matin et soir, théorique et temps réel : trains directs seulement, numéro présent, heure théorique présente en temps réel, chaque itinéraire lu par l'app, réponse en moins de 4 s | Oui |
+| R-06 | RG-12 / RG-13 sur les données réelles du prochain jour ouvré (09:00 et 18:00, marge 5 min) : 2 trains trouvés matin et soir, horaires affichés dans la sortie | Oui |
+
+État au 06/12/2026 : non lancés, faute de clé, et l'environnement de développement n'a pas accès à Internet. Sans clé, R-03 à R-06 sont ignorés (« skip ») et le signalent.
+
 ## 9. Vérifications à faire sur le Samsung S21 Ultra (recette, avec la clé de user_01)
 
 1. Mettre à jour l'application (rouvrir l'app installée) : la v2 s'affiche, trajet et réglages v1 conservés (ENF-11).
@@ -161,4 +176,5 @@ npm run test:recette   # 21 tests de recette v1 (non-régression)
 | v1.0.1 | 27/11/2026 | Dev_A | Corrections de la recette v1.0 |
 | v2.0 | 06/12/2026 | Dev_A | v2 : trains (API SNCF), gares, vue « Demain », 5 points de passage, d'après la SDB v2 v1.0 |
 | v2.0.1 | 06/12/2026 | Dev_A | Accueil réordonné à la demande de user_01 : pluie, trains, détail du trajet (section 8 bis) ; test « Actualiser » fiabilisé |
+| v2.0.3 | 06/12/2026 | Dev_A | Tests sur l'API SNCF réelle R-01 à R-06 (section 8 ter), à lancer dès que la clé est disponible |
 | v2.0.2 | 06/12/2026 | Dev_A | Interprétations I-01 à I-12 validées par user_01 ; I-04 modifié : trains directs seulement ; rendus concurrents de l'accueil corrigés |
