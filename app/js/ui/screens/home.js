@@ -195,17 +195,19 @@ async function draw(view, ctx, { report, trains, offset, views, refreshing }) {
     return trainBlock(dir, null, { title: tTitle(dir), trip });
   };
 
-  const parts = [title, tabBar, block('morning')];
+  // Ordre demandé par user_01 le 06/12/2026 : vêtements de pluie, puis trains, puis détail du trajet.
+  const parts = [title, tabBar];
   if (report.status === 'error') {
-    parts.push(alertBox(`Prévision indisponible : ${report.error}`), block('evening'), refreshBtn);
+    parts.push(alertBox(`Prévision indisponible : ${report.error}`), block('morning'), block('evening'), refreshBtn);
     return mount(view, parts);
   }
   if (report.error && !refreshing) parts.push(alertBox(`Hors ligne ou service météo indisponible : dernière prévision affichée (${report.error}).`, 'warn'));
   if (report.stale) parts.push(h('div', { class: 'alert', id: 'stale', role: 'status' }, '⚠ Prévision de plus de 3 h : elle peut ne plus être à jour.'));
-  parts.push(verdictCard(report, offset));
+  parts.push(verdictCard(report, offset), block('morning'), block('evening'));
   const r = report.result;
   const nWp = Array.isArray(trip.waypoints) ? trip.waypoints.length : 0;
   parts.push(
+    h('h3', { id: 'trip-detail' }, 'Détail du trajet'),
     h(
       'p',
       { class: 'muted small', id: 'trip-summary' },
@@ -213,7 +215,7 @@ async function draw(view, ctx, { report, trains, offset, views, refreshing }) {
     ),
   );
   for (const leg of r.legs) parts.push(legTable(leg, settings));
-  parts.push(block('evening'), refreshBtn);
+  parts.push(refreshBtn);
   mount(view, parts);
 }
 

@@ -1,4 +1,4 @@
-# Application_01 · Cahier de développement v2.0
+# Application_01 · Cahier de développement v2.0.1
 
 Rédigé par Dev_A le 06/12/2026, d'après l'EDB v2 v1.0 et la SDB v2 v1.0 validées par user_01 le 06/12/2026 (contenu des EDB v2 v0.3 et SDB v2 v0.2). Ce cahier trace chaque exigence nouvelle ou modifiée de la SDB v2 jusqu'à sa preuve. Il est soumis à la validation de user_01 avant la recette (Rec_A). Le cahier de la v1 (v1.0.1) reste dans [cahier-de-dev-v1.md](cahier-de-dev-v1.md) : les exigences reprises sans changement y sont tracées, et leurs tests passent toujours (non-régression).
 
@@ -117,8 +117,17 @@ Ces points précisent ce que la SDB v2 ne dit pas.
 
 | Anomalie | Correction | Test |
 | --- | --- | --- |
+| Test fonctionnel instable : après « Actualiser », l'attente pouvait trouver l'ancien bouton déjà actif | Le test attend le nouveau rendu (ancien bouton marqué) | F « EXG-20 à EXG-22 », 3 passages consécutifs OK |
 | Attribut `data-compromised="null"` posé sur les trains non concernés | Attribut posé seulement quand la correspondance est compromise | F « EXG-20 à EXG-22 » |
 | Libellé « prévu » trompeur pour l'heure temps réel | Renommé « temps réel HH:MM → HH:MM » | Capture v2-03 |
+
+## 8 bis. Demande de user_01 du 06/12/2026 (après relecture de la PR)
+
+« Les informations pour les vêtements de pluie sont les plus importantes, mets-les en haut, les informations de trains ensuite, et après le détail du trajet avec les points de passage. »
+
+L'écran Accueil de la SDB v2 prévoyait l'ordre de la journée (train du matin, verdict, points aller, points retour, train du soir). Nouvel ordre, dans les onglets Aujourd'hui et Demain : **1. verdict pluie et gants**, **2. Train du matin**, **3. Train du soir**, **4. « Détail du trajet »** (résumé distance / vitesse / durée / nombre de points de passage, tableau Aller, tableau Retour), puis le bouton Actualiser. À reporter dans la SDB v2 (écran Accueil) par manager_A.
+
+Preuve : F « EXG-20 à EXG-22 accueil » (ordre contrôlé : verdict, train du matin, train du soir, aller, retour) ; capture v2-03.
 
 ## 9. Vérifications à faire sur le Samsung S21 Ultra (recette, avec la clé de user_01)
 
@@ -150,3 +159,4 @@ npm run test:recette   # 21 tests de recette v1 (non-régression)
 | v1.0 | 26/11/2026 | Dev_A | Première version, d'après la SDB v0.1 |
 | v1.0.1 | 27/11/2026 | Dev_A | Corrections de la recette v1.0 |
 | v2.0 | 06/12/2026 | Dev_A | v2 : trains (API SNCF), gares, vue « Demain », 5 points de passage, d'après la SDB v2 v1.0 |
+| v2.0.1 | 06/12/2026 | Dev_A | Accueil réordonné à la demande de user_01 : pluie, trains, détail du trajet (section 8 bis) ; test « Actualiser » fiabilisé |

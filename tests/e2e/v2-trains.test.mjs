@@ -17,6 +17,12 @@ async function withEnv(fn, { clock = MONDAY_0700 } = {}) {
   }
 }
 const homeReady = (page) => page.waitForSelector('#refresh:not([disabled])');
+/** Appuie sur « Actualiser » et attend la fin du nouveau rendu (l'ancien bouton est marqué). */
+async function refreshAndWait(page) {
+  await page.$eval('#refresh', (b) => (b.dataset.old = '1'));
+  await page.click('#refresh');
+  await page.waitForSelector('#refresh:not([disabled]):not([data-old])');
+}
 
 async function setKey(page, base, key = KEY) {
   await page.goto(base + '#/admin/parametres');
@@ -140,7 +146,7 @@ test('EXG-20 à EXG-22 accueil : trains du matin et du soir, ordre de la journé
     await page.goto(base + '#/accueil');
     await homeReady(page);
     const ids = await page.$$eval('main section.card, main .card', (els) => els.map((e) => e.id || e.querySelector('table')?.dataset.leg || ''));
-    assert.deepEqual(ids.filter(Boolean), ['train-morning', 'verdict', 'aller', 'retour', 'train-evening'], 'ordre de la journée');
+    assert.deepEqual(ids.filter(Boolean), ['verdict', 'train-morning', 'train-evening', 'aller', 'retour'], 'ordre demandé par user_01 : pluie, trains, détail du trajet');
     const morning = await page.$$eval('#train-morning li.train', (els) => els.map((e) => [e.dataset.rank, e.dataset.state, e.dataset.compromised ?? '', e.textContent]));
     assert.equal(morning.length, 2);
     assert.equal(morning[0][0], '0');
@@ -159,16 +165,13 @@ test('EXG-20 à EXG-22 accueil : trains du matin et du soir, ordre de la journé
     await shot(page, 'v2-03-accueil-trains');
     // RG-16 : pas de nouvel appel dans les 2 minutes
     const n = env.sncfCalls.length;
-    await page.click('#refresh');
-    await homeReady(page);
+    await refreshAndWait(page);
     assert.equal(env.sncfCalls.length, n);
     // EXG-12 : sans réseau, derniers trains affichés
     await setClock(env, new Date(MONDAY_0700.getTime() + 5 * 60e3));
     env.sncf = { down: true };
     env.weatherDown = true;
-    await page.click('#refresh');
-    await page.waitForSelector('#train-morning :text("derniers trains connus")');
-    await homeReady(page);
+    await refreshAndWait(page);
     assert.equal(await page.locator('#train-morning li.train').count(), 2);
     assert.match(await page.textContent('#train-morning'), /derniers trains connus/);
   }));
