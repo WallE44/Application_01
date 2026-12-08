@@ -247,7 +247,7 @@ test('EXG-15 thème sombre par défaut, bascule clair/sombre, écrans lisibles (
     await homeReady(page);
     assert.equal(await page.getAttribute('html', 'data-theme'), 'dark');
     const check = async (label) => {
-      for (const sel of ['body', '#verdict .value', '#verdict .risk', '#verdict .gloves', '#verdict .updated', 'table.points td', 'table.points th', '.who', '#trip-summary']) {
+      for (const sel of ['body', '#verdict .value', '#verdict .risk', '#verdict .gloves', '#verdict .updated', '.bottom-nav a[aria-current="page"]', '#refresh', 'table.points td', 'table.points th', '.who', '#trip-summary']) {
         const [fg, bg] = await page.$eval(sel, (el) => {
           let b = el;
           let bgc = getComputedStyle(b).backgroundColor;

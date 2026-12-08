@@ -395,6 +395,16 @@ test('v2.2 captures écran téléphone pour validation (Accueil : pluie et gants
       await homeReady(page);
       await page.evaluate(() => window.scrollTo(0, 0));
       await phone('v22-telephone-3-demain');
+      // Charte graphique : écran Mon trajet (boutons, carte) puis thème clair
+      await page.goto(base + '#/trajet');
+      await page.waitForSelector('#pick-morning option[value="07:15"]', { state: 'attached' });
+      await page.waitForTimeout(600);
+      await phone('v22-telephone-4-mon-trajet');
+      await page.goto(base + '#/preferences');
+      await page.uncheck('#theme-dark');
+      await page.goto(base + '#/accueil');
+      await homeReady(page);
+      await phone('v22-telephone-5-theme-clair');
     },
     { deviceScaleFactor: 2 },
   ));

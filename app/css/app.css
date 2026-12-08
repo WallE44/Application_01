@@ -1,4 +1,10 @@
 /* Les Roues au sec — thème sombre par défaut (EXG-15), utilisable à une main (ENF-07). */
+:root {
+  /* Charte graphique v2.2 (docs/charte-graphique.md) : couleurs du logo « Vélo à l'abri » */
+  --brand-yellow: #e6e13a;
+  --brand-ink: #222021;
+  --brand-cream: #f5f1e6;
+}
 :root,
 [data-theme='dark'] {
   --bg: #0f172a;
@@ -7,8 +13,8 @@
   --border: #334155;
   --text: #f1f5f9;
   --muted: #a8b3c4;
-  --accent: #38bdf8;
-  --accent-text: #0b1220;
+  --accent: var(--brand-yellow);
+  --accent-text: var(--brand-ink);
   --ok: #22c55e;
   --warn: #f59e0b;
   --bad: #ef4444;
@@ -29,8 +35,8 @@
   --border: #cbd5e1;
   --text: #0f172a;
   --muted: #475569;
-  --accent: #0369a1;
-  --accent-text: #ffffff;
+  --accent: var(--brand-ink);
+  --accent-text: var(--brand-yellow);
   --ok: #15803d;
   --warn: #b45309;
   --bad: #b91c1c;
