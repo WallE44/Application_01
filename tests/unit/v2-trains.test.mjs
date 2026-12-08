@@ -13,6 +13,7 @@ import {
   selectMorning,
   selectPicked,
   PICK_TOLERANCE_MIN,
+  pickConflict,
   SNCF_API,
   stopAreaId,
   testKey,
@@ -238,4 +239,17 @@ test('RG-20 correspondance compromise du train choisi : matin arrivée après la
   // Soir en sélection automatique : jamais « compromise » ; secours jamais non plus
   assert.equal(trainState(tr('18:25', '19:05'), { kind: 'evening', rank: 0, limit: t('18:30') }).compromised, false);
   assert.equal(trainState(tr('18:25', '19:05'), { kind: 'evening', rank: 1, limit: t('18:30'), picked: true }).compromised, false);
+});
+
+test('ANO-V21-01 listes de choix : train incompatible avec la limite RG-11 (horaires théoriques)', () => {
+  const tr = (dep, arr) => ({ depBase: t(dep), arrBase: t(arr) });
+  // Matin : limite 08:55 (09:00 − 5) ; arrivée à la limite = compatible
+  assert.equal(pickConflict('morning', tr('08:10', '08:58'), t('08:55')), 'arrive après 08:55');
+  assert.equal(pickConflict('morning', tr('08:10', '08:55'), t('08:55')), null);
+  // Soir : limite 18:30 ; départ à la limite = compatible
+  assert.equal(pickConflict('evening', tr('18:25', '19:05'), t('18:30')), 'part avant 18:30');
+  assert.equal(pickConflict('evening', tr('18:30', '19:10'), t('18:30')), null);
+  // Limite inconnue (A/B absents, vitesse invalide) ou pas de train : pas d'avertissement
+  assert.equal(pickConflict('evening', tr('18:25', '19:05'), null), null);
+  assert.equal(pickConflict('morning', null, t('08:55')), null);
 });
