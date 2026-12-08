@@ -1,6 +1,6 @@
 // Recette v2 (Rec_A, 08/12/2026) : cas complémentaires à ceux de Dev_A, fournisseur par défaut « Open data SNCF ».
 // Chaque test porte l'identifiant du cas du cahier de recette v2 (REC-V2-xx).
-// Un test « constat » vérifie le comportement observé et documente un écart (ANO-V2-xx) sans faire échouer la suite.
+// Après les corrections de Dev_A (commit 2a81d87), les cas ANO-V2-01 à 05 sont des tests de non-régression : ils échouent si une anomalie revient.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -99,7 +99,8 @@ test('REC-V2-F04 Flux temps réel ancien (émis 3 h avant) : constat ANO-V2-01',
   if (s.code === 'on-time' && !r.morning.rtWarning) {
     note('ANO-V2-01', 'Un flux temps réel ancien (horodatage de 3 h) est utilisé sans contrôle : tous les trains absents sont annoncés « à l’heure » et aucun avertissement n’est affiché.');
   }
-  assert.ok(['on-time', 'theoretical'].includes(s.code));
+  assert.equal(s.code, 'theoretical', 'ANO-V2-01 corrigée : horaires théoriques');
+  assert.match(r.morning.rtWarning ?? '', /flux du 04:00, trop ancien/);
 });
 
 test('REC-V2-F05 Départ de B après le dernier train : message affiché (constat ANO-V2-03)', async () => {
@@ -110,6 +111,7 @@ test('REC-V2-F05 Départ de B après le dernier train : message affiché (consta
   if (/Aucun train direct trouvé entre/.test(home) && !/après/.test(home.match(/Aucun train direct trouvé[^\n]*/)[0])) {
     note('ANO-V2-03', 'Soir après le dernier train : l’accueil dit « Aucun train direct trouvé entre Nantes et Saint-Nazaire », alors qu’il y en a dans la journée ; message à préciser (« plus de train direct après HH:MM »).');
   }
+  assert.match(home, /Plus de train direct après \$\{fmtTime\(data\.limit\)\}/, 'ANO-V2-03 corrigée');
 });
 
 test('REC-V2-F06 Gare hors relations préparées (Nantes-Chantenay) : trains indisponibles, verdict pluie intact (constat ANO-V2-04)', async () => {
@@ -124,6 +126,10 @@ test('REC-V2-F06 Gare hors relations préparées (Nantes-Chantenay) : trains ind
   if (!/relations-sncf|relation/.test(tripScreen)) {
     note('ANO-V2-04', 'Mon trajet accepte en open data une gare non préparée (ex. Chantenay, proposée si elle est la plus proche de A) sans prévenir ; l’erreur n’apparaît qu’à l’accueil.');
   }
+  assert.match(tripScreen, /relation-msg/, 'ANO-V2-04 corrigée : avertissement dans Mon trajet');
+  const { hasRelation } = await import('../../app/js/core/opendata.js');
+  assert.equal(hasRelation(TT, SAINT_NAZAIRE.uic, chantenay.uic), false);
+  assert.equal(hasRelation(TT, SAINT_NAZAIRE.uic, NANTES.uic), true);
 });
 
 test('REC-V2-F07 RG-17 notification en open data : 1er train du matin avec son retard', async () => {
@@ -135,6 +141,11 @@ test('REC-V2-F07 RG-17 notification en open data : 1er train du matin avec son r
   const { body } = notificationText(day, trains);
   assert.match(body, /Train 08:10 → 08:48, retard de 12 min/);
   assert.equal(trains.morning.trains[0].state.compromised, true, '08:48 + 12 = 09:00 > limite 08:55');
+});
+
+test('REC-V2-F08 Open data : aucun message « API SNCF » en cas de panne réseau (ANO-V2-05)', () => {
+  const home = read('app/js/ui/screens/home.js');
+  assert.match(home, /API_ONLY\.has\(data\.errorCode\) && provider === 'open-data'/, 'ANO-V2-05 corrigée');
 });
 
 // ---------- Sécurité ----------
@@ -191,6 +202,9 @@ test('REC-V2-T01 Tâche de nuit : planifiée, reprise du fichier publié si le G
   if (!/keepalive|alerte|issues: write/i.test(wf)) {
     note('ANO-V2-02', 'GitHub désactive les tâches planifiées d’un dépôt public après 60 jours sans activité : sans commit, les horaires ne sont plus préparés et, 8 jours plus tard, l’accueil affiche « fichier trop ancien ». Aucune alerte ni maintien prévu.');
   }
+  assert.match(wf, /if: github\.event_name == 'schedule'[\s\S]*?gh api -X PUT "repos\/\$\{\{ github\.repository \}\}\/actions\/workflows\/ci-pages\.yml\/enable"/, 'ANO-V2-02 corrigée : keepalive');
+  assert.match(wf, /actions: write/);
+  assert.match(read('app/js/ui/screens/admin.js'), /timetable-info/, 'date des horaires dans Paramètres admin');
 });
 
 test('REC-V2-T02 Service worker : horaires en réseau d’abord (copie hors-ligne), nouveaux modules dans le cache', () => {
