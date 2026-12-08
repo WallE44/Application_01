@@ -177,7 +177,7 @@ Tests sur les vraies données ouvertes (`npm run test:opendata`, Internet requis
 | O-01 | Le script de la nuit télécharge le vrai GTFS SNCF et produit, pour les 8 jours, les trains directs Saint-Nazaire ↔ Nantes (au moins 10 par jour de semaine, trajets de moins de 1 h 30, numéros et identifiants au bon format) ; liste affichée dans la sortie |
 | O-02 | Le vrai flux temps réel se décode, date de moins d'une heure, et ses identifiants de trajet ont le format des horaires ; fusion avec les trains du jour |
 
-État : RESULTAT_O
+État au 08/12/2026 (GitHub Actions, PR 5) : **O-01 et O-02 réussis**. Le script lit le vrai fichier en 2,6 s : 27 trains directs Saint-Nazaire → Nantes le 08/12 et 29 le 14/12, 9 trains Nantes → Saint-Nazaire entre 16h et 20h le 08/12, exactement la liste relevée à la main dans l'étude du 08/12. Flux temps réel : 1 092 Ko, 1 619 trajets, émis 1 min avant ; 4 des 27 trains du jour y figuraient à 08:51.
 
 ## 9. Vérifications à faire sur le Samsung S21 Ultra (recette, avec la clé de user_01)
 
