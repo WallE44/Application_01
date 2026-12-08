@@ -1,185 +1,203 @@
-# Application_01 · Cahier de recette v1.1
+# Application_01 · Cahier de recette v2.0
 
-Version 1.1 du 27/11/2026 · Recetteur : Rec_A · Pilote : manager_A · Demandeur : user_01
+Version 2.0 du 08/12/2026 · Recetteur : Rec_A · Pilote : manager_A · Demandeur : user_01
+
+Le cahier de recette de la v1 (v1.1) reste dans [cahier-de-recette-v1.md](cahier-de-recette-v1.md). Ses 21 cas automatisés sont rejoués à chaque PR (non-régression).
 
 ## 1. Objet et périmètre
 
-Recette de l'application « Pluie Trajet » (PWA, dépôt WallE44/Application_01, branche `main` après fusion de la PR 1, commit `2a154c6`) sous quatre angles : technique, sécurité, fonctionnel et métier. Le recetteur se place comme un utilisateur exigeant : un test qui « passe » mais dont le résultat gênerait au quotidien est signalé.
+Recette de la v2.0.0 de « Pluie Trajet » (PR 5, branche `claude/project-thread-ysrfpq`, commit `b0ec2ac`) : trains Saint-Nazaire ↔ Nantes, vue « Demain », jusqu'à 5 points de passage. Sur décision de user_01 du 08/12/2026 (« Recette maintenant (sans clé) »), la recette porte sur le fournisseur par défaut **Open data SNCF (sans clé)** : horaires théoriques préparés chaque nuit par GitHub Actions à partir du GTFS SNCF, retards et suppressions lus dans le flux GTFS-RT `proxy.transport.data.gouv.fr`. Les tests avec la clé SNCF (R-01 à R-06) sont **reportés**, pas en échec (section 7).
+
+Cinq angles, comme en v1 : technique, sécurité (CSP élargie, ANO-02 clos option A), fonctionnel, métier, critique.
 
 Référentiels :
 
-| Document | Version | Lien |
-| --- | --- | --- |
-| EDB (étude du besoin) | v0.1 validée | https://claude.ai/artifact/BfbiKQfGSsiJG4pE8W7iY6 |
-| SDB (spécification du besoin) | v0.2 validée (EXG-11 « au mieux ») | https://claude.ai/artifact/25djuYQWkUoX82ks7Ey8BM |
-| Cahier de développement | v1.0 | docs/cahier-de-dev.md |
+| Document | Version |
+| --- | --- |
+| EDB v2 | v1.2 (documents/Application_01_EDB_v2_v1.2.docx) |
+| SDB v2 | v1.4 (documents/Application_01_SDB_v2_v1.4.docx) : EXG-17 à EXG-27, RG-10 à RG-19, ENF-03 avec proxy.transport.data.gouv.fr |
+| Cahier de développement | v2.0.5 (docs/cahier-de-dev.md), interprétations I-01 à I-15 validées par user_01 (I-04 : trains directs seulement) |
 
 ## 2. Environnement de recette
 
 | Élément | Valeur |
 | --- | --- |
-| Environnement de dev | Serveur local `npm start`, Chromium (Playwright 1.63), écran S21 Ultra simulé 384 × 854, fr-FR, Europe/Paris |
-| Horloge | Figée par test (ex. vendredi 27/11/2026 07:00) pour rendre les cas reproductibles |
-| Services externes | Simulés dans les tests automatiques (l'environnement cloud n'a pas accès à Internet) |
-| Services réels | Vérifiés le 26/11/2026 depuis le navigateur intégré de l'ordinateur de user_01 : Open-Meteo (3 points), API Adresse, Géoplateforme (recherche et inverse) |
-| Mise en ligne GitHub Pages | Non disponible : le déploiement du 26/11 à 23:37 a échoué, la source Pages n'étant pas encore réglée sur « GitHub Actions » |
+| Environnement de dev | Node 22, Chromium (Playwright 1.63), écran S21 Ultra simulé 384 × 854, fr-FR, Europe/Paris ; horloge figée par test |
+| Données SNCF simulées | Horaires et flux temps réel au format réel (relevé le 08/12) ; horaires RÉELS du mardi 08/12 recopiés dans les cas REC-V2-F01 et suivants |
+| Données SNCF réelles | Via GitHub Actions (l'environnement cloud de recette n'a pas accès à Internet) : run du 08/12/2026 vers 14:45 (heure de Paris), PR 6, étape `npm run test:opendata` |
+| Mise en ligne | La v2 n'est pas encore publiée : GitHub Pages ne publie que `main` (v1.0.1 en ligne). Les tests sur le téléphone attendent la fusion de la PR 5 |
 
-Rejouer la recette : `npm run test:unit`, `npm run test:e2e`, puis `TZ=Europe/Paris node --test --test-concurrency=1 tests/recette/*.test.mjs` (la liste des constats s'affiche en fin d'exécution).
+Rejouer la recette : `npm run test:unit`, `npm run test:e2e`, `npm run test:recette` (35 cas : 21 v1 + 14 v2, constats affichés en fin d'exécution), `npm run test:opendata` (Internet requis).
 
-## 3. Synthèse
+## 3. Synthèse et avis
 
 | Indicateur | Résultat |
 | --- | --- |
-| Tests unitaires de Dev_A rejoués | 56 / 56 OK, couverture 100 % des règles de calcul (ENF-08) |
-| Tests fonctionnels de Dev_A rejoués | 20 / 20 OK |
-| Cas de recette (Rec_A) | 38 cas : 23 OK, 5 KO, 10 réserves |
-| Anomalies | 3 majeures (dont 1 limite d'architecture à arbitrer), 6 mineures, 1 évolution |
-| Points à arbitrer avec user_01 (via manager_A) | 4 |
-| Tests à faire sur le S21 Ultra | 13 |
+| Tests unitaires de Dev_A rejoués | 101 / 101 OK, couverture 100 % des règles de calcul et du script de la nuit (ENF-08) |
+| Tests fonctionnels de Dev_A rejoués | 27 / 27 OK |
+| Tests de recette v1 (non-régression) | 21 / 21 OK |
+| Cas de recette v2 automatisés (Rec_A) | 14 simulés (REC-V2) + 5 sur données réelles (REC-O), tous exécutés |
+| Tests réels de Dev_A sur l'open data (O-01, O-02) | 2 / 2 OK (GitHub Actions, 08/12) |
+| Cas du cahier | 39 : 27 OK, 8 KO (dont 2 situations métier), 3 réserves, 1 rattaché à une anomalie |
+| Anomalies v2 | 2 majeures, 3 mineures, 1 information, 1 de documentation |
+| Reportés (clé SNCF) | R-01 à R-06 |
+| Tests à faire sur le S21 Ultra | 12 de la v1 (D02 à D13) + 9 de la v2 (V01 à V09) |
 
-**Mise à jour v1.1 (27/11/2026) : après corrections, toutes les anomalies retenues sont corrigées et vérifiées (section 9). Avis : recette technique, sécurité et fonctionnelle prononcée sur l'environnement de dev ; la validation finale attend les tests sur le S21 Ultra (section 7).**
-
-Avis initial v1.0 : recette NON prononcée, avec réserves. Le cœur métier est juste : les règles RG-01 à RG-08 donnent le bon verdict aux bornes, les profils sont séparés à l'écran, les mots de passe sont correctement hachés et aucun texte externe n'est injecté dans la page. Deux anomalies majeures doivent être corrigées avant la mise en service : un paramètre admin vidé est enregistré à 0 sans prévenir (ANO-01, fausse alerte pluie tous les jours), et une nouvelle version de l'application n'arrive pas sur le téléphone tant que le numéro de cache n'est pas changé à la main (ANO-03, les corrections futures risquent de ne jamais être livrées). Les tests sur le téléphone restent à faire.
+**Avis : recette technique, sécurité et fonctionnelle prononcée AVEC RÉSERVES sur l'environnement de dev et sur les vraies données ouvertes SNCF.** Le cœur métier est juste : sur les horaires réels du 08/12, l'app choisit les bons trains (A à 09:00, marge 5 min → 08:10 → 08:48 puis 8912 en secours), le lien entre horaires de la nuit et flux temps réel fonctionne en vrai (6 trains du jour présents dans le flux, même identifiant, 0 écart), aucune donnée personnelle ni clé ne part vers les services trains, et la CSP n'ouvre que les domaines prévus. Deux anomalies majeures sont à corriger avant la mise en service, car elles feraient afficher des informations fausses sans prévenir : un flux temps réel figé est utilisé tel quel (ANO-V2-01, faux « à l'heure »), et la tâche de nuit qui prépare les horaires s'arrêtera d'elle-même au bout de 60 jours sans activité sur le dépôt (ANO-V2-02, trains indisponibles 8 jours plus tard). La validation finale attend les tests sur le S21 Ultra (section 8), donc la fusion et la publication de la PR 5.
 
 ## 4. Cas de tests
 
-Statuts : OK conforme · KO anomalie · RÉS réserve (conforme à la SDB mais gênant pour l'utilisateur, ou à confirmer sur le téléphone).
+Statuts : OK conforme · KO anomalie · RÉS réserve (conforme mais gênant, ou à confirmer sur le téléphone) · REP reporté.
 
 ### 4.1 Technique
 
 | ID | Exigence | Scénario | Attendu | Résultat | Statut |
 | --- | --- | --- | --- | --- | --- |
-| REC-T01 | ENF-03 | Parcours complet, contrôle des scripts et des requêtes | Aucun script en ligne, aucune violation CSP, aucune requête en HTTP | Conforme | OK |
-| REC-T02 | ENF-08 | Rejouer `npm run test:unit` | 56 OK, couverture 100 % | 56 OK, 100 % lignes, branches, fonctions | OK |
-| REC-T03 | Toutes | Rejouer `npm run test:e2e` | 20 OK | 20 OK | OK |
-| REC-T04 | RG-03 | Appel réel Open-Meteo (3 points Nantes, 3 jours) | Format lu par l'app : 3 séries de 72 h, aucune valeur manquante, fuseau Europe/Paris | Conforme ; Open-Meteo arrondit lui-même les points à sa grille (≈ 0,02°) | OK |
-| REC-T05 | EXG-04 | Appels réels API Adresse et Géoplateforme depuis une autre origine (CORS) | Réponses 200, libellé « Place Royale 44000 Nantes » | Conforme, y compris le repli Géoplateforme | OK |
-| REC-T06 | ENF-05 | Mise à jour de l'app : modifier un écran sans changer `VERSION` dans `sw.js`, recharger 3 fois | La nouvelle version s'affiche | L'ancienne version reste servie indéfiniment | KO (ANO-03) |
-| REC-T07 | EXG-01 | Déploiement GitHub Pages | Site en ligne en HTTPS | Workflow « Tests et publication » du 26/11 en échec à l'étape de publication (source Pages non réglée) | RÉS (action user_01) |
-| REC-T08 | ENF-06 | Lecture de code : erreurs réseau, délai max 10 s, journalisation | Message clair, pas de plantage | Conforme (et test fonctionnel 17 de Dev_A) | OK |
+| REC-V2-T00 | ENF-08 | Rejouer unitaires, fonctionnels, recette v1 | Tout OK, couverture 100 % | 101 + 27 + 21 OK ; CI de la PR 5 verte (run 48060453472) | OK |
+| REC-V2-T01 | EXG-27 | Tâche de nuit : planification, reprise du fichier publié si le GTFS est injoignable, publication depuis `main` seulement | Horaires toujours disponibles | Planification 02:30 UTC et reprise OK ; aucune protection contre la désactivation automatique de GitHub après 60 jours sans activité | KO (ANO-V2-02) |
+| REC-V2-T02 | ENF-11, EXG-12 | Service worker : horaires « réseau d'abord » avec copie hors-ligne, nouveaux modules dans le cache, version 2.0.0 | Conforme | Conforme | OK |
+| REC-O00 | EXG-27 | Script de la nuit sur le vrai GTFS + téléchargement du vrai flux | Horaires 8 jours, flux décodé | 195 + 191 trains sur 8 jours en 2,5 s ; flux 802 Ko, 1 180 trajets, lu en 0,9 s | OK |
+| REC-O01 | RG-19 | Fraîcheur du flux réel | Moins de 15 min | Émis 1 min avant | OK |
+| REC-O02 | RG-19, I-13 | Arrêts du flux réel identifiés par `stop_id` | Plus de 99 % | 10 632 / 10 632 (100 %) | OK |
+| REC-O03 | RG-19, I-14 | Lien horaires ↔ flux par `trip_id` : un train de la relation présent dans le flux sous un autre identifiant serait affiché « à l'heure » à tort | 0 écart | 6 trains du jour dans le flux (8922, 858070, 858020, 858072, 858011, 8921), tous reliés, gares de départ et d'arrivée trouvées ; 0 écart | OK |
+| REC-O04 | ENF-04 | Volume téléchargé à chaque actualisation | Raisonnable en 4G | 0,78 Mo par actualisation, ≈ 100 Mo par mois pour 6 ouvertures par jour ouvré | RÉS (ANO-V2-06, information) |
 
 ### 4.2 Sécurité
 
 | ID | Exigence | Scénario | Attendu | Résultat | Statut |
 | --- | --- | --- | --- | --- | --- |
-| REC-S01 | EXG-13 | `validateSettings` avec champs vides | Refus avec message | Champ vide accepté et converti en 0 | KO (ANO-01) |
-| REC-S02 | EXG-03 | Création de compte avec identifiant `<img src=x onerror=…>`, profil « root », mot de passe court, doublon en majuscules | 4 refus | 4 refus avec message clair | OK |
-| REC-S03 | EXG-02 | 5 mauvais mots de passe puis le bon | Blocage 30 s, puis connexion possible | Conforme | OK |
-| REC-S04 | EXG-03 | Rétrograder ou supprimer le dernier administrateur, se supprimer soi-même | Refus | Refus | OK |
-| REC-S05 | ENF-01 | Temps de réponse d'un refus : identifiant existant ou inconnu | Identique | 51 ms contre 0,1 ms : on devine si l'identifiant existe | RÉS (ANO-07) |
-| REC-S06 | ENF-09 | Précision des coordonnées envoyées à Open-Meteo | Le strict nécessaire | 4 décimales (≈ 11 m) : le domicile est localisable, alors que la grille météo fait ≈ 2 km | RÉS (ANO-08) |
-| REC-S07 | EXG-13 | Écran Paramètres : vider « Cumul indispensable », enregistrer | Refus | « Paramètres enregistrés », valeur stockée 0 mm | KO (ANO-01) |
-| REC-S08 | ENF-02 | Compte utilisateur : menu et URL `#/admin/parametres`, `comptes`, `journaux` | Menu absent, « Accès refusé » | Conforme | OK |
-| REC-S09 | ENF-02 | Compte utilisateur qui modifie la base locale (outils du navigateur) pour se donner le profil admin | Refus | L'écran admin s'ouvre | RÉS (ANO-02, limite du « sans serveur ») |
-| REC-S10 | ENF-01 | Contrôle du stockage et des journaux (test 4 de Dev_A) + lecture de `crypto.js` | PBKDF2-SHA256, sel aléatoire 16 octets, jamais en clair | PBKDF2-SHA256, 310 000 itérations, sel 16 octets, comparaison à temps constant | OK |
-| REC-S11 | Sécurité | Recherche de `innerHTML`, `eval`, `new Function`, `http://` dans le code | Aucun | Aucun : tout texte passe par `textContent` ; libellé d'adresse piégé affiché en texte (test 8 de Dev_A) | OK |
-| REC-S12 | Sécurité | Politique CSP | Scripts limités au site, connexions limitées aux 3 services | Conforme (`script-src 'self'`, `connect-src` restreint, `object-src 'none'`) | OK |
+| REC-V2-S01 | ENF-09, ENF-10 | Fournisseur open data avec une clé SNCF enregistrée : relever toutes les requêtes trains | 2 requêtes sans paramètre, sans en-tête, clé jamais envoyée ni journalisée, aucune coordonnée | Exactement `data/horaires-sncf.json` puis le flux, `credentials: omit`, `no-referrer`, aucune clé dans les requêtes ni les journaux | OK |
+| REC-V2-S02 | ENF-03 | Lire la CSP | `connect-src` limitée aux 7 sources prévues, aucun joker | `'self'`, Open-Meteo, API Adresse, Géoplateforme, api.sncf.com, data.sncf.com, proxy.transport.data.gouv.fr ; `script-src 'self'`, `object-src 'none'` | OK |
+| REC-V2-S03 | Sécurité | Rechercher `innerHTML`, `outerHTML`, `insertAdjacentHTML`, `document.write` dans l'interface | Aucun | Aucun : tout texte passe par `textContent` | OK |
+| REC-V2-S04 | Sécurité | Fichier des horaires piégé (numéro de train `<img src=x onerror=…>`) | Affiché comme du texte, pas de plantage | Chaîne conservée telle quelle, rendue en texte | OK |
+| REC-V2-S05 | ENF-02 | ANO-02 : élévation de privilège par modification du stockage local (REC-S09 v1 rejoué) | Option A : risque accepté par écrit | Toujours possible, conforme à la décision du 06/12 (SDB v2, README) | OK (clos, option A) |
+| REC-V2-S06 | ENF-10 | Clé SNCF masquée, jamais dans le dépôt, les URL, les journaux (tests de Dev_A rejoués) | Conforme | Conforme ; clé de test fictive seulement | OK |
+| REC-V2-S07 | Chaîne de publication | Lecture du workflow : droits, origine des données publiées | Droits minimaux | `contents: read` ; `pages: write` seulement pour le job de publication ; GTFS téléchargé en HTTPS ; fichier publié sur le même site que l'app | OK |
 
 ### 4.3 Fonctionnel
 
 | ID | Exigence | Scénario | Attendu | Résultat | Statut |
 | --- | --- | --- | --- | --- | --- |
-| REC-F01 | RG-04 | Probabilité 0, 29, 30, 50, 51 % ; cumul 0,5 et 0,6 mm | 0, 0, 1, 1, 2 ; 0 ; 2 | Conforme | OK |
-| REC-F02 | RG-05 | 6 points dont un seul à 55 % | « Indispensable », risque 55 % | Conforme | OK |
-| REC-F03 | RG-03 | Passage à 08:29, 08:30, 23:45 | 08:00, 09:00, 00:00 du lendemain | Conforme | OK |
-| REC-F04 | EXG-06 | Trajet enregistré sans aucun jour coché | Avertissement | Accepté sans rien dire : plus jamais de verdict | KO mineur (ANO-05) |
-| REC-F05 | EXG-05 | Matin 18:00, soir 08:00 | Avertissement | Accepté sans rien dire | KO mineur (ANO-06) |
-| REC-F06 | EXG-11 | Fenêtre : 07:29, 07:30, 17:30, déjà notifié, samedi | Non, oui, non, non, non | Conforme | OK |
-| REC-F07 | EXG-14 | 205 événements | 200 conservés, le plus récent en tête | Conforme | OK |
-| REC-F08 | EXG-12 | Prévision de la veille 18:00, ouverture vendredi 07:00 sans réseau | Verdict, bandeau « périmée », heure de mise à jour non ambiguë | Bandeau présent, mais « Mis à jour à 18:00 » sans la date | RÉS (ANO-04) |
-| REC-F09 | EXG-08 | Ouverture à 21:00 un vendredi | Information utile pour le lendemain | Verdict du jour écoulé, rien pour le lundi | RÉS (ANO-09, évolution) |
-| REC-F10 | EXG-11 | Lecture de code : notification sans réseau | Le texte signale une prévision ancienne | La notification part avec la prévision en cache sans le dire | RÉS (ANO-10) |
-| REC-F11 | EXG-07 | Vitesse manuelle 0, 41, vide, 12,5 | Refus, refus, refus, accepté | Conforme en simulation (test 14 de Dev_A) ; la virgule du clavier Samsung est à vérifier | RÉS (test D09) |
-| REC-F12 | EXG-04/05 | Saisie A et B par adresse, carte, position ; heures 24 h (test 11 de Dev_A) | Coordonnées enregistrées et affichées | Conforme | OK |
-| REC-F13 | EXG-08/09/10 | Verdict, 6 points, gants (test 13 de Dev_A) | Conforme à RG-01 à RG-06 | Conforme | OK |
-| REC-F14 | EXG-15 | Thème sombre et clair, contraste ≥ 4,5 (test 20 de Dev_A) | Lisible | Conforme | OK |
+| REC-V2-F01 | RG-11, RG-12, RG-13 | Horaires réels du 08/12 ; A à 09:00, B à 18:00, marge 5 min | Matin : 858056 (08:10 → 08:48) puis 8912 (08:58) ; soir : 1er train partant après la limite calculée, puis le suivant | Conforme ; train absent du flux le jour même « à l'heure » (I-14) | OK |
+| REC-V2-F02 | EXG-23, RG-19, I-15 | Vue « Demain » : suppression publiée la veille (grève) | « supprimé » ; les autres « horaire théorique » | Conforme | OK |
+| REC-V2-F03 | RG-19 | Même train, autre jour de circulation dans le flux (retard de 30 min la veille) | Ignoré | Ignoré, « à l'heure » | OK |
+| REC-V2-F04 | RG-19, I-14 | Flux temps réel figé (émis 3 h avant) | Avertissement « retards non à jour », horaires théoriques | Utilisé sans contrôle : tous les trains absents annoncés « à l'heure », aucun avertissement | KO (ANO-V2-01) |
+| REC-V2-F05 | EXG-21 | Départ de B à 22:30 : plus de train après la limite | Message « plus de train direct après HH:MM » | « Aucun train direct trouvé entre Nantes et Saint-Nazaire » alors qu'il y en a 26 dans la journée | KO mineur (ANO-V2-03) |
+| REC-V2-F06 | EXG-18, EXG-26 | Gare d'arrivée non préparée dans les horaires (ex. Chantenay) | Avertissement dès « Mon trajet » ; verdict pluie intact | Verdict intact ; mais aucun avertissement à l'enregistrement, l'erreur n'apparaît qu'à l'accueil | KO mineur (ANO-V2-04) |
+| REC-V2-F07 | RG-17, EXG-22 | Notification : 1er train du matin en retard de 12 min | « Train 08:10 → 08:48, retard de 12 min » ; correspondance compromise | Conforme | OK |
+| REC-V2-F08 | EXG-26, ENF-06 | Lecture de code : messages d'erreur en mode open data | Message propre à la source | Une panne réseau en open data affiche « API SNCF injoignable », texte prévu pour le fournisseur avec clé | KO mineur (ANO-V2-05) |
+| REC-V2-F09 | EXG-27 | Flux temps réel en panne (HTTP 502), test 62 de Dev_A | Horaires théoriques + « Retards indisponibles » | Conforme | OK |
+| REC-V2-F10 | EXG-24, RG-01, RG-02 | 5 points de passage, 6e refusé, ordre modifiable (tests de Dev_A) | Conforme | Conforme | OK |
+| REC-V2-F11 | EXG-23, RG-15 | Onglet « Demain » le jeudi, absent le vendredi (tests de Dev_A) | Conforme | Conforme | OK |
+| REC-V2-F12 | EXG-12, RG-16 | Hors réseau : derniers trains connus, « mis à jour à HH:MM » ; 1 appel / 2 min | Conforme | Conforme (tests de Dev_A) | OK |
+| REC-V2-F13 | Ergonomie (8 bis) | Ordre de l'accueil : pluie, train du matin, train du soir, détail du trajet (capture v2-06) | Conforme à la demande du 06/12 | Conforme ; lisible sur 384 px | OK |
 
 ### 4.4 Métier (regard utilisateur)
 
 | ID | Situation vécue | Constat | Statut |
 | --- | --- | --- | --- |
-| REC-M01 | « Je pars à 8 h, j'ouvre l'app à 7 h 30 » | Réponse claire en couleur, risque max, conseil gants, détail aller et retour : la question du besoin est bien traitée | OK |
-| REC-M02 | « Le dimanche soir je prépare mon sac pour lundi » | Pas de verdict le dimanche, pas de vue du lendemain | RÉS (ANO-09) |
-| REC-M03 | « J'ai oublié mon mot de passe admin » | Aucune récupération possible : seul recours, effacer les données du site, donc perdre trajet et réglages | RÉS (point à arbitrer P4) |
-| REC-M04 | « Mon trajet fait 2 km » | A, mi-parcours et B tombent souvent dans la même maille météo (≈ 2 km) : 3 appels pour une même valeur, sans incidence sur le verdict | OK (information) |
+| REC-V2-M01 | « J'ouvre l'app à 7 h, je pars de A à 9 h » | Pluie en haut, puis le train à prendre (08:10 → 08:48) et le secours (08:23 → 08:58) : la question est bien traitée | OK |
+| REC-V2-M02 | « Grève annoncée pour demain » | La vue « Demain » montre les suppressions déjà publiées par la SNCF | OK |
+| REC-V2-M03 | « Le site de la SNCF a un souci et ses données ne bougent plus » | L'app dit « à l'heure » sans rien signaler (ANO-V2-01) : c'est le pire cas, on se fie à une information fausse | KO |
+| REC-V2-M04 | « Dans 3 mois, je n'ai rien changé au dépôt » | Les trains disparaissent avec « fichier trop ancien » (ANO-V2-02), sans que l'admin soit prévenu avant | KO |
+| REC-V2-M05 | « J'ai un forfait 4G limité » | ≈ 100 Mo par mois pour le flux temps réel ; à connaître (ANO-V2-06) | RÉS |
+| REC-V2-M06 | « Un train absent du flux est-il vraiment à l'heure ? » | Le 08/12 vers 14:45, le flux contenait aussi des trains à l'heure en circulation, tous reliés : I-14 tient sur l'échantillon. À confirmer sur 5 jours face à SNCF Connect (V05) | RÉS |
+
+### 4.5 Revue critique (lecture du code)
+
+| ID | Sujet | Constat | Statut |
+| --- | --- | --- | --- |
+| REC-V2-C01 | Décodeur protobuf maison (`gtfsrt.js`) | Robuste : entiers 64 bits exacts, longueur contrôlée, champs inconnus ignorés, flux tronqué refusé ; filtre des trajets utiles pour limiter la mémoire | OK |
+| REC-V2-C02 | Heures après minuit et changement d'heure | Heures en minutes depuis minuit converties en heure locale du jour : identique à la règle GTFS sauf pendant l'heure du changement (nuit de dimanche), sans effet sur un trajet de semaine | OK |
+| REC-V2-C03 | Contrôle du fichier des horaires | Les valeurs ne sont pas validées (heure non numérique → « NaN:NaN ») ; le fichier vient de notre propre tâche, risque faible | OK (information) |
+| REC-V2-C04 | Documentation | Cahier de dev v2.0.5 : ENF-03 dit « api.sncf.com et data.sncf.com, rien d'autre » alors que la CSP (et la SDB v1.4) ajoutent proxy.transport.data.gouv.fr ; section 9 intitulée « avec la clé de user_01 » alors que la vérification se fait d'abord sans clé | KO doc (ANO-V2-07) |
+| REC-V2-C05 | Documentation | Aucune date du fichier des horaires visible dans l'app (`generatedAt` présent mais non affiché) : l'admin ne peut pas voir que la nuit a échoué | Inclus dans ANO-V2-02 |
 
 ## 5. Anomalies
 
-Gravité : Majeure (à corriger avant mise en service) · Mineure (à corriger, ne bloque pas) · Évolution (hors SDB).
+Gravité : Majeure (à corriger avant mise en service) · Mineure (à corriger, ne bloque pas) · Information.
 
 | ID | Gravité | Description et reproduction | Correction proposée | Pour |
 | --- | --- | --- | --- | --- |
-| ANO-01 | Majeure | Admin → Paramètres : vider un champ numérique (ex. « Cumul indispensable » ou « Seuil conseillée ») puis Enregistrer. L'app affiche « Paramètres enregistrés » et stocke 0. Conséquence : seuil « conseillée » à 0 % = vêtements de pluie conseillés tous les jours ; cumul à 0 mm = « indispensable » à la moindre goutte. Cause : `Number('')` vaut 0 dans `validateSettings`. | Décision de user_01 (27/11/2026) : aucun champ vide accepté ; un champ vidé reprend la valeur par défaut de la SDB (ex. 0,5 mm, 30 %), affichée à l'admin avant enregistrement. Ajouter le cas aux tests unitaires. | Dev_A |
-| ANO-03 | Majeure | Une nouvelle version publiée n'arrive pas sur le téléphone si `VERSION` n'est pas modifiée à la main dans `sw.js` (cache « d'abord » sur tous les fichiers). Vérifié : après 3 rechargements, l'ancien écran reste affiché. Les corrections de cette recette risquent donc de ne jamais être livrées. | Dériver le nom du cache du commit au moment du déploiement (étape du workflow), ou servir `index.html` et les scripts « réseau d'abord, cache en secours » ; ajouter un test fonctionnel de mise à jour. | Dev_A |
-| ANO-02 | Majeure (limite d'architecture) | Les droits admin ne sont contrôlés que dans l'application : quelqu'un qui a le téléphone déverrouillé et sait utiliser les outils du navigateur peut se donner le profil admin. Inhérent au choix « sans serveur » validé en étape 1. | Décision de user_01 (27/11/2026) : risque accepté pour la v1 ; à traiter comme point majeur dans les versions suivantes (contrôle des droits côté serveur). À écrire dans la SDB. | manager_A |
-| ANO-04 | Mineure | Hors ligne, une prévision d'un autre jour affiche « Mis à jour à 18:00 » sans date. | Afficher « Mis à jour le JJ/MM à HH:MM » quand ce n'est pas aujourd'hui. | Dev_A |
-| ANO-05 | Mineure | Un trajet sans aucun jour de travail est accepté. | Exiger au moins un jour, ou avertir. | Dev_A |
-| ANO-06 | Mineure | Heure du soir antérieure à l'heure du matin acceptée sans avertissement. | Avertissement non bloquant (horaires de nuit possibles). | Dev_A |
-| ANO-07 | Mineure | Le temps de refus révèle si un identifiant existe (51 ms contre 0,1 ms). | Calculer un hachage fictif quand l'identifiant est inconnu. | Dev_A |
-| ANO-08 | Mineure (vie privée) | Coordonnées envoyées à 4 décimales (≈ 11 m) à Open-Meteo. | Décision de user_01 (27/11/2026) : arrondir à 2 décimales (≈ 1 km). | Dev_A |
-| ANO-10 | Mineure | Sans réseau, la notification du matin part avec une prévision ancienne sans le signaler. | Ajouter « (prévision de HH:MM) » au texte quand elle a plus de 3 h. | Dev_A |
-| ANO-09 | Évolution | Pas de vue « demain » : inutile le soir et le week-end pour préparer ses affaires. | Ajouter un onglet « Demain » (prochain jour travaillé) en v1.1 ou v2 (P3). | manager_A |
+| ANO-V2-01 | Majeure | Le flux temps réel n'est pas contrôlé en fraîcheur. Si le proxy sert un flux figé (cas REC-V2-F04 : émis 3 h avant), tous les trains qui n'y figurent pas sont annoncés « à l'heure » (I-14) et aucun avertissement n'apparaît. Un train supprimé depuis serait affiché à l'heure. | Dans `fetchOpenDataTrains`, si l'horodatage du flux a plus de 15 min, le traiter comme un flux en panne : horaires théoriques + « Retards indisponibles (flux du HH:MM) ». Ajouter le test. | Dev_A |
+| ANO-V2-02 | Majeure | GitHub désactive automatiquement les tâches planifiées d'un dépôt public après 60 jours sans activité. Sans commit pendant 2 mois, les horaires ne sont plus préparés ; 8 jours plus tard l'accueil affiche « fichier des horaires SNCF trop ancien ». Rien ne prévient avant. Source : docs.github.com, « Disabling and enabling a workflow ». | (1) Dans le job de nuit, réactiver le workflow par l'API (`PUT /repos/{owner}/{repo}/actions/workflows/ci-pages.yml/enable`, droit `actions: write`), ce qui remet le compteur à zéro ; (2) afficher la date du fichier des horaires dans Paramètres admin → Trains, avec un avertissement s'il a plus de 2 jours. | Dev_A |
+| ANO-V2-03 | Mineure | Le soir, si plus aucun train ne part après la limite, le message dit « Aucun train direct trouvé entre Nantes et Saint-Nazaire ». | « Plus de train direct après HH:MM (dernier à HH:MM) ». | Dev_A |
+| ANO-V2-04 | Mineure | En open data, « Mon trajet » accepte une gare dont les horaires ne sont pas préparés (proposée par RG-10 si elle est la plus proche de A) ; l'erreur n'apparaît qu'à l'accueil. | Avertir à l'enregistrement : « horaires sans clé disponibles seulement pour Saint-Nazaire ↔ Nantes ». | Dev_A |
+| ANO-V2-05 | Mineure | En open data, une panne réseau affiche « API SNCF injoignable ». | Texte selon le fournisseur (« Horaires SNCF injoignables »). | Dev_A |
+| ANO-V2-06 | Information | Le flux temps réel pèse ≈ 0,8 Mo et est relu en entier à chaque actualisation (≈ 100 Mo/mois). | Option : ne télécharger le flux que pour « Aujourd'hui » et seulement dans les 3 h qui précèdent un train affiché. À arbitrer par user_01. | manager_A |
+| ANO-V2-07 | Documentation | Cahier de dev v2.0.5 : ENF-03 et intitulé de la section 9 à mettre à jour (REC-V2-C04). | Mettre à jour le cahier. | Dev_A |
+
 
 ## 6. Points à arbitrer avec user_01 (par manager_A)
 
 | ID | Question | Recommandation de Rec_A |
 | --- | --- | --- |
-| P1 | ANO-02 : accepter que la séparation admin/utilisateur ne protège pas contre une personne qui a le téléphone en main et les compétences techniques ? | **Tranché le 27/11** : accepté en v1, point majeur des versions suivantes. |
-| P2 | ANO-08 : envoyer des coordonnées arrondies à ≈ 1 km plutôt qu'à ≈ 11 m ? | **Tranché le 27/11** : oui, coordonnées arrondies à ≈ 1 km (correction Dev_A). |
-| P3 | ANO-09 : ajouter une vue « demain » ? | **Tranché le 27/11** : oui, vue « demain » en v1.1. |
-| P4 | Mot de passe admin oublié : accepter qu'il faille tout effacer ? | **Tranché le 27/11** : accepté en v1, procédure à écrire dans le README. |
+| P-V2-1 | ANO-V2-06 : limiter le téléchargement du flux temps réel pour économiser les données mobiles ? | Oui, si le forfait est limité ; sinon accepter tel quel |
+| P-V2-2 | Fusionner la PR 5 avant ou après correction des 2 anomalies majeures ? Les tests sur le S21 exigent la publication | Corriger d'abord ANO-V2-01 et ANO-V2-02 (petites corrections), puis fusionner et faire les tests du téléphone |
 
-## 7. Tests à faire par user_01 sur le Samsung S21 Ultra
+## 7. Tests reportés (clé SNCF)
 
-Préalable : régler GitHub → Settings → Pages → Source : GitHub Actions, puis relancer le workflow « Tests et publication ». Adresse : https://walle44.github.io/Application_01/
+Le site des clés SNCF est en panne depuis le 06/12. Sur décision de user_01 du 08/12, ces tests seront faits quand la clé sera obtenue (`SNCF_KEY=<clé> npm run test:sncf`, sur un poste avec Node.js et Internet). Ils ne comptent pas comme des échecs.
+
+| ID | Contrôle | Statut |
+| --- | --- | --- |
+| R-01 | Liste des gares réelle : Saint-Nazaire 87481705, Nantes 87481002 | REP |
+| R-02 | Clé invalide → « Clé refusée » | REP |
+| R-03 | Clé de user_01 acceptée en moins de 10 s (EXG-25) | REP |
+| R-04 | Identifiants `stop_area:SNCF:…` des 2 gares | REP |
+| R-05 | Format réel de `/journeys`, trains directs, moins de 4 s | REP |
+| R-06 | RG-12 / RG-13 sur les données réelles avec clé | REP |
+
+## 8. Tests à faire par user_01 sur le Samsung S21 Ultra
+
+Préalable : fusion de la PR 5 sur décision de user_01, publication automatique, puis rouvrir l'app installée. D01 (installation) a été fait le 27/11/2026.
+
+### 8.1 Repris de la v1
 
 | ID | Exigence | Action | Résultat attendu |
 | --- | --- | --- | --- |
-| D01 | EXG-01 | Ouvrir l'adresse dans Chrome, menu ⋮ → Ajouter à l'écran d'accueil → Installer | Icône « Pluie Trajet », ouverture plein écran sans barre d'adresse |
-| D02 | EXG-02 | Se connecter avec « rester connecté », fermer l'app depuis les applis récentes, redémarrer le téléphone, rouvrir | Pas de nouvelle saisie |
+| D02 | EXG-02 | Se connecter avec « rester connecté », fermer l'app, redémarrer le téléphone, rouvrir | Pas de nouvelle saisie |
 | D03 | EXG-02 | Se déconnecter, se reconnecter sans « rester connecté », fermer l'app, rouvrir | Identifiant et mot de passe redemandés |
-| D04 | EXG-04 | Mon trajet : « Ma position » au domicile (GPS activé) | Adresse proche du domicile, repère sur la carte |
-| D05 | EXG-04 | Taper l'adresse du travail en 4G | Suggestions en moins de 2 s, la bonne adresse est proposée |
-| D06 | EXG-04 | Toucher la carte pour placer B | Repère placé au bon endroit, libellé d'adresse |
-| D07 | ENF-04 | En 4G, chronométrer de l'appui sur l'icône à l'affichage du verdict | Moins de 2 s |
-| D08 | EXG-12 | Mode avion, ouvrir l'app | Verdict et « mis à jour à HH:MM », bandeau hors-ligne |
-| D09 | EXG-07 | Vitesse manuelle « 12,5 » avec le clavier Samsung | Accepté, durée recalculée |
-| D10 | EXG-11 | Préférences → Activer les notifications ; noter le message affiché ; laisser l'app fermée jusqu'au lendemain d'un jour travaillé | Une seule notification entre 07:30 et le départ du soir (« au mieux ») |
-| D11 | EXG-15, ENF-07 | Utiliser l'app d'une main, dehors en plein jour, en thème sombre puis clair | Tout est lisible et atteignable au pouce |
-| D12 | Métier | Pendant 5 jours travaillés, noter le verdict du matin et la pluie réellement subie | Verdict jugé fiable par user_01 |
-| D13 | ENF-09 | Chrome → ⋮ → Paramètres → Paramètres des sites → walle44.github.io | Seules les autorisations Notifications et Position, aucune autre |
+| D04 | EXG-04 | Mon trajet : « Ma position » au domicile | Adresse proche du domicile, repère sur la carte |
+| D05 | EXG-04 | Taper l'adresse du travail en 4G | Suggestions en moins de 2 s |
+| D06 | EXG-04 | Toucher la carte pour placer B | Repère au bon endroit, libellé d'adresse |
+| D07 | ENF-04 | En 4G, chronométrer de l'icône au verdict | Moins de 2 s |
+| D08 | EXG-12 | Mode avion, ouvrir l'app | Verdict, trains connus et « mis à jour à HH:MM » |
+| D09 | EXG-07 | Vitesse manuelle « 12,5 » au clavier Samsung | Accepté |
+| D10 | EXG-11 | Notifications activées, app fermée jusqu'au lendemain d'un jour travaillé | Une notification entre 07:30 et le départ du soir, avec la ligne train |
+| D11 | EXG-15, ENF-07 | Utilisation d'une main, dehors, thème sombre puis clair | Lisible et atteignable au pouce |
+| D12 | Métier | 5 jours travaillés : verdict du matin face à la pluie subie | Verdict jugé fiable |
+| D13 | ENF-09 | Chrome → Paramètres des sites → walle44.github.io | Seules Notifications et Position |
 
-## 8. Fichiers de la recette
+### 8.2 Nouveaux en v2
+
+| ID | Exigence | Action | Résultat attendu |
+| --- | --- | --- | --- |
+| V01 | ENF-11 | Rouvrir l'app après publication | Version 2.0.0, trajet et réglages v1 conservés |
+| V02 | EXG-17, EXG-18 | Mon trajet : activer le train, gare de départ Saint-Nazaire, vérifier la gare d'arrivée proposée, enregistrer | Nantes proposée (sinon noter laquelle : voir ANO-V2-04) |
+| V03 | EXG-24 | Ajouter 2 points de passage par la carte, changer leur ordre | Tracé A → P1 → P2 → B, verdict recalculé |
+| V04 | EXG-20, EXG-21, ENF-04 | Accueil un jour travaillé en 4G | Trains du matin et du soir en moins de 4 s, sans retarder le verdict |
+| V05 | RG-14, RG-19 | 5 jours travaillés : comparer l'état affiché (à l'heure, retard, supprimé) à SNCF Connect au même moment | Identique ; noter tout écart |
+| V06 | EXG-23 | Un soir précédant un jour travaillé | Onglet « Demain » avec trains « horaire théorique » |
+| V07 | RG-17 | Notification du matin | Ligne « Train HH:MM → HH:MM, état » |
+| V08 | EXG-26 | Mode avion puis Actualiser | Verdict affiché, trains « derniers connus », pas de plantage |
+| V09 | EXG-25 | Paramètres admin → Trains | Fournisseur « Open data SNCF (sans clé) » par défaut, champ clé masqué |
+
+## 9. Fichiers de la recette
 
 | Fichier | Contenu |
 | --- | --- |
-| `tests/recette/recette.test.mjs` | 21 cas automatisés de Rec_A (non-régression des anomalies), lancés par `npm run test:recette` et par le workflow |
-| `docs/cahier-de-recette.md` | Ce document |
+| `tests/recette/recette.test.mjs` | 21 cas v1 (non-régression) |
+| `tests/recette/recette-v2.test.mjs` | 14 cas REC-V2 (simulés, horaires réels du 08/12), lancés par `npm run test:recette` |
+| `tests/opendata-reel/recette-opendata-reel.test.mjs` | REC-O00 à REC-O04 sur les vraies données ouvertes, lancés par `npm run test:opendata` (CI, non bloquant) |
+| `docs/cahier-de-recette.md` | Ce document ; v1 dans `docs/cahier-de-recette-v1.md` |
 
-## 9. Re-recette des corrections v1.0.1 (27/11/2026)
-
-Les tests de recette ont été transformés en tests de non-régression : ils échouent si une anomalie revient. Résultats : 62 tests unitaires (couverture 100 % des règles de calcul), 20 tests fonctionnels, 21 tests de recette, tous OK.
-
-| Anomalie | Vérification | Statut |
-| --- | --- | --- |
-| ANO-01 | Champ vidé : « Paramètres enregistrés. Champ vide remis à sa valeur par défaut : Cumul « indispensable » (mm) : 0,5 », valeur 0,5 réaffichée et stockée ; la valeur par défaut est indiquée sous chaque champ | Corrigée |
-| ANO-02 | Risque accepté par user_01 pour la v1 ; écrit dans le README (limites connues) ; point majeur des versions suivantes | Acceptée |
-| ANO-03 | Nouvelle version publiée (VERSION suffixée comme le fait le workflow) : affichée dès la réouverture, puis disponible hors-ligne | Corrigée |
-| ANO-04 | Prévision de la veille : « Mis à jour le 26/11 à 18:00 » | Corrigée |
-| ANO-05 | Trajet sans jour coché : « Cochez au moins un jour de travail » | Corrigée |
-| ANO-06 | Matin 18:00, soir 08:00 : avertissement, puis « Enregistrer quand même » enregistre | Corrigée |
-| ANO-07 | Temps de refus équivalent pour un identifiant existant ou inconnu | Corrigée |
-| ANO-08 | Open-Meteo reçoit `latitude=47.22` au lieu de `47.2153` | Corrigée |
-| ANO-09 | Vue « demain » prévue en v1.1 (décision de user_01) | Reportée |
-| ANO-10 | Notification hors-ligne : « Prévision du 26/11 à 18:05, non mise à jour. » | Corrigée |
-| P4 | Procédure « mot de passe administrateur oublié » dans le README | Fait |
-
-Reste à faire : publication GitHub Pages (réglage Source par user_01), puis les tests D01 à D13 sur le S21 Ultra.
+Les tests sont dans la PR 6 (branche `claude/project-thread-mr3mri`, à fusionner dans la branche de la PR 5).
 
 ## 10. Historique
 
 | Version | Date | Auteur | Changement |
 | --- | --- | --- | --- |
-| v1.0 | 26/11/2026 | Rec_A | Première recette sur `main` (commit 2a154c6) |
-| v1.0.1 | 27/11/2026 | Rec_A | ANO-01 : correction décidée par user_01 (valeur par défaut de la SDB) ; ANO-02 / P1 : risque accepté en v1, point majeur des versions suivantes ; P2 arrondi validé, P3 vue « demain » en v1.1, P4 accepté avec procédure README |
-| v1.1 | 27/11/2026 | Rec_A | Re-recette des corrections v1.0.1 (section 9) |
+| v1.0 | 26/11/2026 | Rec_A | Première recette v1 |
+| v1.1 | 27/11/2026 | Rec_A | Re-recette des corrections v1.0.1 |
+| v2.0 | 08/12/2026 | Rec_A | Recette v2.0.0 (PR 5) sur l'open data SNCF sans clé ; D02 à D13 repris ; R-01 à R-06 reportés |
