@@ -5,8 +5,8 @@ import { dumpDb, fillTrip, FRIDAY_DEC_0700, MONDAY_0700, setClock, setupAdmin, s
 
 const KEY = 'cle-test-0123456789';
 
-async function withEnv(fn, { clock = MONDAY_0700 } = {}) {
-  const env = await startEnv();
+async function withEnv(fn, { clock = MONDAY_0700, deviceScaleFactor } = {}) {
+  const env = await startEnv({ deviceScaleFactor });
   env.weatherStart = new Date(clock.getFullYear(), clock.getMonth(), clock.getDate());
   try {
     await setClock(env, clock);
@@ -163,7 +163,10 @@ test('EXG-20 à EXG-22 accueil : trains du matin et du soir, ordre de la journé
     assert.equal(morning[0][2], '1');
     assert.match(morning[1][3], /07:15 → 07:58.*secours/);
     assert.equal(morning[1][2], '', '2e train jamais « compromise »');
-    assert.match(await page.textContent('#train-morning-limit'), /au plus tard à 07:55/);
+    // EXG-33 (v2.2) : plus de ligne de limite ; titre, gares, 2 trains et source seulement
+    assert.equal(await page.locator('#train-morning-limit, #train-evening-limit').count(), 0);
+    assert.doesNotMatch(await page.textContent('#train-morning'), /au plus tard|à partir de/);
+    assert.match(await page.textContent('#train-morning .route'), /Saint-Nazaire → Nantes/);
     assert.match(await page.textContent('#train-morning .source'), /Selon SNCF, mis à jour à 07:00/);
     const evening = await page.$$eval('#train-evening li.train', (els) => els.map((e) => [e.dataset.state, e.textContent]));
     assert.match(evening[0][1], /18:05 → 18:48/);
@@ -196,9 +199,9 @@ test('EXG-23 / RG-15 vue « Demain » le lundi, absente le vendredi', () =>
     await homeReady(page);
     assert.match(await page.textContent('#tab-today + span'), /Aujourd’hui · lun 07\/12/);
     await page.check('#tab-tomorrow', { force: true });
-    await page.waitForFunction(() => /Verdict de demain/.test(document.querySelector('main h2').textContent));
+    await page.waitForFunction(() => /demain$/.test(document.querySelector('#rain-advice')?.textContent ?? ''));
     await homeReady(page);
-    assert.match(await page.textContent('#verdict'), /demain/);
+    assert.equal(await page.locator('main h2').count(), 0, 'v2.2 : plus de titre « Verdict de demain », les onglets suffisent');
     assert.ok(env.sncfCalls.some((c) => c.url.includes('datetime=20261208T')), 'trains du mardi 08/12');
     assert.equal(await page.locator('#train-morning li.train').count(), 2);
     await shot(page, 'v2-04-accueil-demain');
@@ -347,7 +350,7 @@ test('EXG-28 / EXG-29 / RG-20 choix manuel des trains : liste, secours, sinon au
     const morning = await page.$$eval('#train-morning li.train', (els) => els.map((e) => e.textContent));
     assert.match(morning[0], /07:15 → 07:58/);
     assert.match(morning[1], /07:42 → 08:25.*secours/);
-    assert.match(await page.textContent('#train-morning-pick'), /Votre train choisi \(départ vers 07:15\)/);
+    assert.equal(await page.locator('#train-morning-pick').count(), 0, 'EXG-33 : pas de message quand le train choisi est trouvé');
     const evening = await page.$$eval('#train-evening li.train', (els) => els.map((e) => [e.dataset.compromised ?? '', e.textContent]));
     assert.match(evening[0][1], /17:05 → 17:48/);
     assert.equal(evening[0][0], '1', 'RG-20 : train du soir choisi parti avant la limite (≈ 17:57)');
@@ -370,3 +373,28 @@ test('EXG-28 / EXG-29 / RG-20 choix manuel des trains : liste, secours, sinon au
     const db2 = await dumpDb(page);
     assert.equal(Object.entries(db2).find(([k]) => k.startsWith('trip:'))[1].train.morningPick, null);
   }));
+
+test('v2.2 captures écran téléphone pour validation (Accueil : pluie et gants, trains, Demain)', () =>
+  withEnv(
+    async (env) => {
+      const { page, base } = env;
+      const { encodeFeed } = await import('../helpers/fake-gtfsrt.mjs');
+      const { tripIdOf } = await import('../helpers/fake-sncf.mjs');
+      env.weather = () => ({ prob: 40, mm: 0.2, temp: 6 });
+      env.rtFeed = encodeFeed([{ tripId: tripIdOf('858103', new Date(2026, 11, 7)), startDate: '20261207', updates: [{ stopId: 'StopPoint:OCETrain TER-87481002', arrival: { delay: 600 } }] }]);
+      await setupAdmin(page, base);
+      await fullTrip(page);
+      await page.waitForURL(/#\/accueil$/);
+      await homeReady(page);
+      const phone = (name) => page.screenshot({ path: `docs/captures/${name}.png` }); // écran visible du S21, sans défilement
+      await phone('v22-telephone-1-accueil');
+      await page.$eval('#train-evening', (e) => window.scrollTo(0, e.getBoundingClientRect().top + window.scrollY - 64));
+      await phone('v22-telephone-2-trains-soir');
+      await page.check('#tab-tomorrow', { force: true });
+      await page.waitForFunction(() => /demain$/.test(document.querySelector('#rain-advice')?.textContent ?? ''));
+      await homeReady(page);
+      await page.evaluate(() => window.scrollTo(0, 0));
+      await phone('v22-telephone-3-demain');
+    },
+    { deviceScaleFactor: 2 },
+  ));

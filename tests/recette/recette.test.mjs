@@ -244,7 +244,7 @@ test('REC-F09 Vendredi 21:00 : verdict du jour ; pas d’onglet « Demain » car
     await fillTrip(page);
     await page.waitForSelector('#refresh:not([disabled])');
     const txt = await page.textContent('h2');
-    assert.equal(txt, 'Verdict du jour');
+    assert.equal(txt, 'Aujourd’hui · ven 27/11', 'v2.2 : le jour affiché remplace le titre « Verdict du jour »');
   }, new Date(2026, 10, 27, 21, 0)));
 
 test('REC-T01 CSP active : aucun script en ligne, aucune violation, aucune requête HTTP en clair', () =>

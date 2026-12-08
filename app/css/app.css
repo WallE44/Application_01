@@ -15,6 +15,9 @@
   --ok-bg: #14532d;
   --warn-bg: #713f12;
   --bad-bg: #7f1d1d;
+  --ok-text: #bbf7d0;
+  --warn-text: #fde68a;
+  --bad-text: #fecaca;
   --banner-bg: #78350f;
   --banner-text: #fef3c7;
   color-scheme: dark;
@@ -34,6 +37,9 @@
   --ok-bg: #dcfce7;
   --warn-bg: #fef3c7;
   --bad-bg: #fee2e2;
+  --ok-text: #14532d;
+  --warn-text: #78350f;
+  --bad-text: #7f1d1d;
   --banner-bg: #fef3c7;
   --banner-text: #78350f;
   color-scheme: light;
@@ -77,9 +83,13 @@ h3 { font-size: 1.05rem; margin: 18px 0 8px; }
 
 /* Verdict (vert / orange / rouge) */
 .verdict { text-align: center; border-width: 2px; }
-.verdict .label { font-size: 0.95rem; color: var(--muted); margin: 0; }
-.verdict .value { font-size: 2rem; font-weight: 800; margin: 4px 0; }
-.verdict .risk { font-size: 1.1rem; margin: 0; }
+.verdict .value { font-size: 1.6rem; font-weight: 800; line-height: 1.25; margin: 4px 0 8px; }
+.verdict .risk { font-size: 1.05rem; margin: 0; }
+.verdict .gloves { font-size: 1.15rem; font-weight: 600; margin: 10px 0 0; }
+.verdict .updated { font-size: 0.85rem; margin: 12px 0 0; }
+.verdict.level-0 .value { color: var(--ok-text); }
+.verdict.level-1 .value { color: var(--warn-text); }
+.verdict.level-2 .value { color: var(--bad-text); }
 .verdict.level-0 { background: var(--ok-bg); border-color: var(--ok); }
 .verdict.level-1 { background: var(--warn-bg); border-color: var(--warn); }
 .verdict.level-2 { background: var(--bad-bg); border-color: var(--bad); }

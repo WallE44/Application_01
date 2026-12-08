@@ -176,10 +176,10 @@ test('REC-V21-T01 O-4 liste hors-ligne générée : tous les fichiers de l’app
   assert.match(read('.github/workflows/ci-pages.yml'), /node scripts\/sw-shell\.mjs --check/);
 });
 
-test('REC-V21-T02 Version 2.1.1 partout', () => {
-  assert.equal(JSON.parse(read('package.json')).version, '2.1.1');
-  assert.match(read('app/sw.js'), /const VERSION = 'v2\.1\.1';/);
-  assert.match(read('app/js/ui/app.js'), /APP_VERSION = '2\.1\.1'/);
+test('REC-V21-T02 Version à jour partout (2.2.0 depuis le lot v2.2)', () => {
+  assert.equal(JSON.parse(read('package.json')).version, '2.2.0');
+  assert.match(read('app/sw.js'), /const VERSION = 'v2\.2\.0';/);
+  assert.match(read('app/js/ui/app.js'), /APP_VERSION = '2\.2\.0'/);
 });
 
 test('REC-V21-S01 Choix du train : rien de plus n’est envoyé (2 requêtes, sans paramètre)', async () => {

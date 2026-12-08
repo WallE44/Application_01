@@ -1,4 +1,4 @@
-# Application_01 · Cahier de développement v2.1.1
+# Application_01 · Cahier de développement v2.2.0
 
 Rédigé par Dev_A le 06/12/2026, d'après l'EDB v2 v1.0 et la SDB v2 v1.0 validées par user_01 le 06/12/2026 (contenu des EDB v2 v0.3 et SDB v2 v0.2). Ce cahier trace chaque exigence nouvelle ou modifiée de la SDB v2 jusqu'à sa preuve. Il est soumis à la validation de user_01 avant la recette (Rec_A). Le cahier de la v1 (v1.0.1) reste dans [cahier-de-dev-v1.md](cahier-de-dev-v1.md) : les exigences reprises sans changement y sont tracées, et leurs tests passent toujours (non-régression).
 
@@ -13,9 +13,9 @@ Rédigé par Dev_A le 06/12/2026, d'après l'EDB v2 v1.0 et la SDB v2 v1.0 valid
 | Tests unitaires | 108 / 108 réussis (62 de la v1 + 46 de la v2) |
 | Recette v2 (Rec_A, PR 6) | 15 / 15 réussis après corrections, plus aucun constat ANO-V2 (section 8 quinquies) |
 | Couverture des règles de calcul (geo, rules, forecast, settings, weather, **stations, trains, gtfsrt, opendata**) et du script `scripts/horaires-sncf.mjs` | 100 % des lignes, branches et fonctions (seuil bloquant) |
-| Tests fonctionnels (Chromium, écran S21 Ultra 384 × 854, fuseau Europe/Paris) | 28 / 28 réussis (20 de la v1 + 8 de la v2) |
+| Tests fonctionnels (Chromium, écran S21 Ultra 384 × 854, fuseau Europe/Paris) | 30 / 30 réussis (20 de la v1 + 10 de la v2) |
 | Tests de recette v1 (non-régression) | 21 / 21 réussis |
-| Version | 2.1.1 (`package.json`, `APP_VERSION`, `VERSION` du service worker) |
+| Version | 2.2.0 (`package.json`, `APP_VERSION`, `VERSION` du service worker) |
 
 **Point d'attention principal (sections 7 et 8 quater) :** le site des clés SNCF est toujours en panne le 08/12. Sur décision de user_01 (« Les deux »), l'application fonctionne désormais **sans clé**, avec les données ouvertes de la SNCF (horaires préparés chaque nuit et flux des retards en temps réel). L'API SNCF avec clé reste disponible en option ; ses tests réels R-03 à R-06 attendent toujours la clé.
 
@@ -228,6 +228,19 @@ Constat : dans Mon trajet, on pouvait choisir un train incompatible avec ses hor
 
 Limite inconnue (A ou B absent, vitesse invalide, horaires non chargés hors ligne) : aucune marque, comme avant. Version passée en 2.1.1 (service worker compris, pour que le téléphone reçoive la correction).
 
+## 8 septies. Lot v2.2 : ergonomie de l'accueil (SDB v2 v1.8, EDB v2 v1.5, validées par user_01 le 08/12/2026)
+
+| Exigence | Réalisation | Preuve |
+| --- | --- | --- |
+| Accueil v2.2 : pas de titre « Verdict du jour / de demain » | Les onglets « Aujourd’hui · lun 07/12 » et « Demain · mar 08/12 » restent seuls. Quand il n'y a pas d'onglet Demain (lendemain non travaillé, RG-15), le jour affiché sert de titre (« Aujourd’hui · ven 27/11 ») pour garder la date visible : interprétation **I-17**, à valider par user_01 | F « EXG-31 / EXG-32 (v2.2) », « RG-15 … Demain » ; recette REC-F09 adaptée |
+| EXG-31 pluie : un seul message | Une phrase en grand, dans la couleur du niveau (vert, orange, rouge, contrastes ≥ 4,5 dans les deux thèmes) : « Pas besoin de vêtements de pluie », « Vêtements de pluie conseillés », « Prenez vos vêtements de pluie » (+ « demain » dans l'onglet Demain), puis « Risque de pluie max : N % » plus petit. Plus de libellé « Vêtements de pluie » ni de niveau seul | F « EXG-31 / EXG-32 (v2.2) », « EXG-15 contraste » ; captures v22-telephone-1 et 3 |
+| EXG-32 gants lisibles | Ligne à part « 🧤 Gants hiver · min 6 °C », taille 1,15 rem (risque : 1,05 rem) ; « Mis à jour à HH:MM » en petit en bas de la carte | F (tailles mesurées dans le navigateur) |
+| EXG-33 trains | Lignes « Arrivée en gare au plus tard à… » et « Départ de la gare à partir de… » retirées, ainsi que le rappel « Votre train choisi… » (ce n'est pas un message d'exception). Restent : titre, gares, les 2 trains, « Selon SNCF, mis à jour à HH:MM » et les messages d'exception (aucun train avant la limite, plus de train, aucun train proche de l'heure choisie, erreurs) | F « EXG-20 à EXG-22 », « EXG-28 / EXG-29 / RG-20 » ; capture v22-telephone-2 |
+
+Le texte de la notification de 7h30 (RG-17) ne change pas. Version 2.2.0. Tests de Rec_A adaptés : REC-F09 (titre = jour affiché), REC-V2-T02 et REC-V21-T02 (version 2.2.0).
+
+Captures au format téléphone (écran visible du S21, sans défilement, densité ×2, données simulées) : `docs/captures/v22-telephone-1-accueil.png`, `v22-telephone-2-trains-soir.png`, `v22-telephone-3-demain.png`, produites par le test F « v2.2 captures écran téléphone pour validation ».
+
 ## 9. Vérifications à faire sur le Samsung S21 Ultra (recette, sans clé ; avec la clé quand elle sera disponible)
 
 1. Mettre à jour l'application (rouvrir l'app installée) : la v2 s'affiche, trajet et réglages v1 conservés (ENF-11).
@@ -247,8 +260,8 @@ Générées par les tests fonctionnels dans `docs/captures/` : `v2-01-parametres
 ```bash
 npm run test:unit      # 108 tests + couverture 100 % des règles de calcul
 npm install --no-save playwright && npx playwright install chromium
-npm run test:e2e       # 28 tests fonctionnels (API SNCF, open data, gares, météo, adresses simulées)
-npm run test:recette   # 37 tests de recette (v1 et v2, Rec_A)
+npm run test:e2e       # 30 tests fonctionnels (API SNCF, open data, gares, météo, adresses simulées)
+npm run test:recette   # 53 tests de recette (v1, v2 et v2.1, Rec_A)
 TZ=Europe/Paris node scripts/horaires-sncf.mjs   # horaires sans clé (Internet requis), écrit app/data/horaires-sncf.json
 ```
 
@@ -269,3 +282,4 @@ TZ=Europe/Paris node scripts/horaires-sncf.mjs   # horaires sans clé (Internet 
 | v2.0.8 | 08/12/2026 | Dev_A | I-16 validée par user_01 ; v2 publiée (PR 5 fusionnée, commit e011be7) |
 | v2.1.0 | 08/12/2026 | Dev_A | Lot v2.1 (SDB v2 v1.7) : choix manuel des trains (EXG-28, EXG-29, RG-20), optimisations O-1, O-3, O-4, O-5 (section 8 sexies) |
 | v2.1.1 | 08/12/2026 | Dev_A | Correction ANO-V21-01 (recette Rec_A du lot v2.1) : trains incompatibles marqués dans Mon trajet, avertissement non bloquant à l'enregistrement |
+| v2.2.0 | 08/12/2026 | Dev_A | Lot v2.2 (SDB v2 v1.8) : ergonomie de l'accueil, EXG-31 à EXG-33, titre de verdict retiré, interprétation I-17 (section 8 septies) |

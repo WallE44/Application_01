@@ -69,7 +69,7 @@ test('EXG-08/09/10 verdict du jour : 6 points, risque max, gants, couleurs', () 
     await fillTrip(page);
     await homeReady(page);
     assert.equal(await page.getAttribute('#verdict', 'data-level'), '2');
-    assert.match(await page.textContent('#verdict'), /Indispensable/);
+    assert.equal(await page.textContent('#rain-advice'), 'Prenez vos vêtements de pluie');
     assert.match(await page.textContent('#verdict'), /Risque de pluie max : 65 %/);
     assert.match(await page.textContent('#gloves'), /Gants hiver/);
     assert.match(await page.textContent('#updated'), /Mis à jour à 07:00/);
@@ -101,7 +101,7 @@ test('EXG-08/09/10 verdict du jour : 6 points, risque max, gants, couleurs', () 
     await page.waitForFunction(() => document.querySelector('#verdict')?.dataset.level === '0');
     await homeReady(page);
     assert.equal(await page.$eval('#verdict', (e) => getComputedStyle(e).backgroundColor), 'rgb(20, 83, 45)', 'vert');
-    assert.match(await page.textContent('#verdict'), /Pas nécessaire/);
+    assert.equal(await page.textContent('#rain-advice'), 'Pas besoin de vêtements de pluie');
     await shot(page, '08-accueil-pas-necessaire');
   }));
 
@@ -154,7 +154,7 @@ test('EXG-12 / ENF-05 / RG-07 hors-ligne : dernière prévision horodatée, puis
     env.weatherDown = true;
     await page.reload();
     await homeReady(page);
-    assert.match(await page.textContent('#verdict'), /Indispensable/);
+    assert.equal(await page.textContent('#rain-advice'), 'Prenez vos vêtements de pluie');
     assert.match(await page.textContent('#updated'), /Mis à jour à 07:00/);
     assert.match(await page.textContent('main'), /dernière prévision affichée/);
     assert.equal(await page.locator('#stale').count(), 0);
@@ -247,7 +247,7 @@ test('EXG-15 thème sombre par défaut, bascule clair/sombre, écrans lisibles (
     await homeReady(page);
     assert.equal(await page.getAttribute('html', 'data-theme'), 'dark');
     const check = async (label) => {
-      for (const sel of ['body', '#verdict .value', '#verdict .risk', 'table.points td', 'table.points th', '.who', '#trip-summary']) {
+      for (const sel of ['body', '#verdict .value', '#verdict .risk', '#verdict .gloves', '#verdict .updated', 'table.points td', 'table.points th', '.who', '#trip-summary']) {
         const [fg, bg] = await page.$eval(sel, (el) => {
           let b = el;
           let bgc = getComputedStyle(b).backgroundColor;
@@ -271,4 +271,22 @@ test('EXG-15 thème sombre par défaut, bascule clair/sombre, écrans lisibles (
     await shot(page, '14-theme-clair');
     await page.reload();
     assert.equal(await page.getAttribute('html', 'data-theme'), 'light', 'choix mémorisé');
+  }));
+
+test('EXG-31 / EXG-32 (v2.2) carte pluie : une phrase en grand, risque, gants sur une ligne au moins aussi grande, mise à jour en bas', () =>
+  withEnv(async (env) => {
+    const { page, base } = env;
+    env.weather = () => ({ prob: 40, mm: 0, temp: 6 });
+    await setupAdmin(page, base);
+    await fillTrip(page);
+    await homeReady(page);
+    const lines = await page.$$eval('#verdict > *', (els) => els.map((e) => [e.id || e.className, e.textContent, parseFloat(getComputedStyle(e).fontSize)]));
+    assert.deepEqual(lines.map((l) => l[1]), ['Vêtements de pluie conseillés', 'Risque de pluie max : 40 %', '🧤 Gants hiver · min 6 °C', 'Mis à jour à 07:00']);
+    const [advice, risk, gloves, updated] = lines.map((l) => l[2]);
+    assert.ok(advice > risk && gloves >= risk && updated < risk, `tailles ${lines.map((l) => l[2]).join(' / ')}`);
+    assert.doesNotMatch(await page.textContent('#verdict'), /Conseillée|Vêtements de pluie\s*Conseillée/);
+    assert.equal(await page.textContent('main h2'), 'Aujourd’hui · ven 27/11', 'vendredi sans onglet Demain : le jour remplace « Verdict du jour »');
+    const color = await page.$eval('#rain-advice', (e) => getComputedStyle(e).color);
+    assert.equal(color, 'rgb(253, 230, 138)', 'couleur du niveau « conseillée » (thème sombre)');
+    await shot(page, 'v22-01-accueil-pluie-gants');
   }));

@@ -1,13 +1,14 @@
 // Accueil : onglets Aujourd'hui / Demain (RG-15), trains (EXG-20 à EXG-22, EXG-26),
-// verdict pluie et gants (EXG-08 à EXG-10, EXG-12, RG-07).
+// verdict pluie et gants (EXG-08 à EXG-10, EXG-12, RG-07) ; ergonomie v2.2 (EXG-31 à EXG-33).
 import { getDayReport, getTrainReport, loadSettings, stamp } from '../../core/service.js';
 import { addDays, homeViews, MODES, pointLevel, sameDay, WEEKDAYS } from '../../core/rules.js';
 import { KEYS } from '../../core/store.js';
 import { alertBox, fmtNum, fmtTime, h, mount } from '../dom.js';
 
+// EXG-31 (v2.2) : une seule phrase, de la couleur du niveau
 const ADVICE = [
-  ['Pas besoin de vêtements de pluie aujourd’hui.', 'Vêtements de pluie conseillés.', 'Prenez vos vêtements de pluie.'],
-  ['Pas besoin de vêtements de pluie demain.', 'Vêtements de pluie conseillés demain.', 'Prévoyez vos vêtements de pluie demain.'],
+  ['Pas besoin de vêtements de pluie', 'Vêtements de pluie conseillés', 'Prenez vos vêtements de pluie'],
+  ['Pas besoin de vêtements de pluie demain', 'Vêtements de pluie conseillés demain', 'Prenez vos vêtements de pluie demain'],
 ];
 
 // Onglet choisi, conservé pendant la session (retour sur l'accueil)
@@ -24,17 +25,12 @@ function verdictCard(report, offset) {
   const { verdict, gloves } = report.result;
   return h(
     'section',
-    { class: `card verdict level-${verdict.level}`, id: 'verdict', dataset: { level: String(verdict.level) }, 'aria-label': offset ? 'Verdict de demain' : 'Verdict du jour' },
-    h('p', { class: 'label' }, 'Vêtements de pluie'),
-    h('p', { class: 'value' }, verdict.levelInfo.label),
+    { class: `card verdict level-${verdict.level}`, id: 'verdict', dataset: { level: String(verdict.level) }, 'aria-label': offset ? 'Pluie et gants demain' : 'Pluie et gants aujourd’hui' },
+    h('p', { class: 'value', id: 'rain-advice' }, ADVICE[offset ? 1 : 0][verdict.level]),
     h('p', { class: 'risk' }, `Risque de pluie max : ${verdict.maxProb} %`),
-    h('p', {}, ADVICE[offset ? 1 : 0][verdict.level]),
-    h(
-      'div',
-      { class: 'chips' },
-      h('span', { class: 'chip', id: 'gloves' }, `🧤 ${gloves.label} (min ${fmtNum(gloves.minTemp)} °C)`),
-      h('span', { class: 'chip', id: 'updated' }, updatedLabel(report.fetchedAt)),
-    ),
+    // EXG-32 (v2.2) : gants sur une ligne à part, au moins aussi grande que le risque
+    h('p', { class: 'gloves', id: 'gloves' }, `🧤 ${gloves.label} · min ${fmtNum(gloves.minTemp)} °C`),
+    h('p', { class: 'updated', id: 'updated' }, updatedLabel(report.fetchedAt)),
   );
 }
 
@@ -105,19 +101,13 @@ function trainItem({ train, state, rank }, dir, picked = false) {
   );
 }
 
-function trainBlock(dir, data, { title, trip, provider }) {
+function trainBlock(dir, data, { title, provider }) {
   const id = `train-${dir}`;
   const head = h('h3', {}, title);
   if (!data) return h('section', { class: 'card trains', id, 'aria-busy': 'true' }, head, h('p', { class: 'muted small' }, 'Recherche des trains…'));
   const route = `${data.from.name} → ${data.to.name}`;
   const parts = [head, h('p', { class: 'muted small route' }, route)];
-  if (dir === 'morning') {
-    parts.push(h('p', { class: 'muted small', id: `${id}-limit` }, `Arrivée en gare au plus tard à ${fmtTime(data.limit)} (départ de A à ${trip.morning}, marge ${trip.train.marginMin} min)`));
-  } else {
-    parts.push(h('p', { class: 'muted small', id: `${id}-limit` }, `Départ de la gare à partir de ${fmtTime(data.limit)} (départ de B à ${trip.evening}, trajet et marge ${trip.train.marginMin} min compris)`));
-  }
-  // EXG-29 / RG-20 : train choisi, ou message si aucun train à 15 min près ce jour
-  if (data.picked) parts.push(h('p', { class: 'muted small', id: `${id}-pick` }, `Votre train choisi (départ vers ${data.pick}) puis le train suivant (secours).`));
+  // EXG-33 (v2.2) : plus de ligne de limite ni de rappel du train choisi ; messages seulement en cas de problème
   if (data.pickMissing) parts.push(h('div', { class: 'alert', role: 'status', id: `${id}-pick` }, `Aucun train proche de ${data.pick} ce jour : choix automatique.`));
   if (data.error && !data.fetchedAt) {
     parts.push(alertBox(`Trains indisponibles : ${errorText(data, provider)}`, 'warn'));
@@ -153,21 +143,27 @@ function trainMessage(status) {
 
 // ---------- Écran ----------
 
+/** « Aujourd’hui · lun 07/12 » : libellé d'un onglet. */
+function dayLabel(v, now) {
+  const d = addDays(now, v.offset);
+  const wd = WEEKDAYS.find((w) => w.id === d.getDay());
+  return `${v.label} · ${wd.short.toLowerCase()} ${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}`;
+}
+
+/** v2.2 : plus de titre « Verdict du jour » ; les onglets datés suffisent, ou le seul jour affiché en titre. */
 function tabs(views, offset, onSelect, now) {
-  if (views.length < 2) return null;
+  if (views.length < 2) return h('h2', { id: 'day-title' }, dayLabel(views.find((v) => v.offset === offset) ?? views[0], now));
   return h(
     'div',
     { class: 'seg tabs', role: 'tablist', 'aria-label': 'Jour affiché' },
-    views.map((v) => {
-      const d = addDays(now, v.offset);
-      const wd = WEEKDAYS.find((w) => w.id === d.getDay());
-      return h(
+    views.map((v) =>
+      h(
         'label',
         {},
         h('input', { type: 'radio', name: 'home-day', id: `tab-${v.id}`, checked: v.offset === offset, onchange: () => onSelect(v.offset) }),
-        h('span', { role: 'tab', 'aria-selected': v.offset === offset ? 'true' : 'false' }, `${v.label} · ${wd.short.toLowerCase()} ${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}`),
-      );
-    }),
+        h('span', { role: 'tab', 'aria-selected': v.offset === offset ? 'true' : 'false' }, dayLabel(v, now)),
+      ),
+    ),
   );
 }
 
@@ -176,7 +172,6 @@ async function draw(view, ctx, { report, trains, offset, views, refreshing, isCu
   const trip = await ctx.store.get(KEYS.trip(ctx.user.id));
   if (!isCurrent()) return;
   const now = new Date();
-  const title = h('h2', {}, offset ? 'Verdict de demain' : 'Verdict du jour');
   const tabBar = tabs(views, offset, (o) => {
     selectedOffset = o;
     renderHome(view, ctx);
@@ -186,14 +181,13 @@ async function draw(view, ctx, { report, trains, offset, views, refreshing, isCu
   if (report.status === 'no-trip') {
     return mount(
       view,
-      h('h2', {}, 'Verdict du jour'),
+      h('h2', {}, 'Accueil'),
       h('div', { class: 'card' }, h('p', {}, 'Renseignez d’abord votre trajet (domicile, travail, horaires, mode).'), h('a', { class: 'btn primary', href: '#/trajet' }, 'Configurer mon trajet')),
     );
   }
   if (report.status === 'day-off') {
     return mount(
       view,
-      title,
       tabBar,
       h('div', { class: 'card', id: 'day-off' }, h('p', {}, offset ? 'Demain n’est pas un jour de travail : pas de verdict.' : 'Aujourd’hui n’est pas un jour de travail : pas de verdict.'), h('p', { class: 'muted small' }, 'Modifiez vos jours de travail dans « Mon trajet ».')),
     );
@@ -203,13 +197,13 @@ async function draw(view, ctx, { report, trains, offset, views, refreshing, isCu
   const tTitle = (dir) => `Train du ${dir === 'morning' ? 'matin' : 'soir'}`;
   const block = (dir) => {
     if (!trainOn) return null;
-    if (trains?.status === 'ok') return trainBlock(dir, trains[dir], { title: tTitle(dir), trip, provider: trains.provider });
+    if (trains?.status === 'ok') return trainBlock(dir, trains[dir], { title: tTitle(dir), provider: trains.provider });
     if (trains && trains.status !== 'ok') return dir === 'morning' ? trainMessage(trains.status) : null;
-    return trainBlock(dir, null, { title: tTitle(dir), trip });
+    return trainBlock(dir, null, { title: tTitle(dir) });
   };
 
   // Ordre demandé par user_01 le 06/12/2026 : vêtements de pluie, puis trains, puis détail du trajet.
-  const parts = [title, tabBar];
+  const parts = [tabBar];
   if (report.status === 'error') {
     parts.push(alertBox(`Prévision indisponible : ${report.error}`), block('morning'), block('evening'), refreshBtn);
     return mount(view, parts);
@@ -248,7 +242,7 @@ export async function renderHome(view, ctx) {
   if (!isCurrent()) return;
   if (cached.status === 'no-trip' || cached.status === 'day-off') return draw(view, ctx, { ...state, report: cached, refreshing: false });
   if (cached.status === 'ok') await draw(view, ctx, { ...state, report: cached, trains: cachedTrains?.status === 'ok' && cachedTrains.morning.fetchedAt ? cachedTrains : null, refreshing: true });
-  else mount(view, h('h2', {}, offset ? 'Verdict de demain' : 'Verdict du jour'), h('p', { class: 'muted' }, 'Récupération de la météo…'));
+  else mount(view, tabs(views, offset, () => {}, new Date()), h('p', { class: 'muted' }, 'Récupération de la météo…'));
 
   // 2. Rafraîchissement (RG-07, RG-16) : météo et trains en parallèle, la météo n'attend pas les trains (ENF-04)
   const trainsP = getTrainReport({ ...base, refresh: true, dayOffset: offset }).catch(async (e) => {
