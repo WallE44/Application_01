@@ -58,6 +58,8 @@ test('EXG-25 clé SNCF masquée, testée, absente des journaux ; CSP limitée au
     await page.goto(base + '#/admin/parametres');
     await page.waitForSelector('#p-sncfKey');
     assert.equal(await page.getAttribute('#p-sncfKey', 'type'), 'password', 'champ masqué');
+    // ANO-V2-02 : date du fichier des horaires sans clé
+    await page.waitForFunction(() => /préparés le 07\/12\/2026 à 03:30/.test(document.querySelector('#timetable-info').textContent));
     await page.fill('#p-sncfKey', 'mauvaise-cle');
     const t0 = Date.now();
     await page.click('#test-key');
@@ -96,8 +98,12 @@ test('EXG-17 à EXG-19 / EXG-24 Mon trajet : gares, marge, 5 points de passage',
     await page.fill('#station-to', 'Chantenay');
     await page.click('#sugg-station-to button:has-text("Chantenay")');
     assert.doesNotMatch(await page.textContent('#label-station-to'), /plus proche/);
+    // ANO-V2-04 : open data par défaut, gare non préparée signalée tout de suite
+    await page.waitForSelector('#relation-msg .alert');
+    assert.match(await page.textContent('#relation-msg'), /Horaires sans clé non préparés entre Saint-Nazaire et Chantenay/);
     await page.click('#nearest-to');
     await page.waitForFunction(() => /Nantes .*plus proche/.test(document.querySelector('#label-station-to').textContent));
+    await page.waitForFunction(() => !document.querySelector('#relation-msg .alert'));
     // Marge hors bornes refusée
     await page.fill('#train-margin', '61');
     await page.click('#save-trip');
@@ -235,7 +241,7 @@ test('EXG-26 / ENF-06 sans clé, clé refusée, API en panne : verdict affiché,
     await setClock(env, new Date(MONDAY_0700.getTime() + 3 * 60e3));
     await page.reload();
     await homeReady(page);
-    assert.match(await page.textContent('#train-morning'), /Aucun train direct trouvé entre Saint-Nazaire et Nantes/);
+    assert.match(await page.textContent('#train-morning'), /Pas de train direct entre Saint-Nazaire et Nantes pour ce matin/);
     await shot(page, 'v2-05-sans-train');
   }));
 
@@ -252,6 +258,7 @@ test('Open data sans clé (par défaut) : horaires préparés + retards du flux 
     ]);
     await setupAdmin(page, base);
     await fullTrip(page); // aucune clé saisie
+    env.openDataCalls.length = 0; // Mon trajet a lu les horaires pour vérifier les gares (ANO-V2-04)
     await page.goto(base + '#/accueil');
     await homeReady(page);
     assert.equal(await page.locator('#train-off').count(), 0, 'pas de message « clé manquante »');
@@ -272,4 +279,17 @@ test('Open data sans clé (par défaut) : horaires préparés + retards du flux 
     await refreshAndWait(page);
     assert.match(await page.textContent('#train-morning'), /Retards indisponibles/);
     assert.equal(await page.locator('#train-morning li.train').count(), 2);
+    // ANO-V2-03 : plus aucun train le soir après l'heure limite
+    for (const day of Object.values(env.timetable.relations['87481002>87481705'])) day.splice(0);
+    env.rtDown = false;
+    await setClock(env, new Date(MONDAY_0700.getTime() + 6 * 60e3));
+    await refreshAndWait(page);
+    assert.match(await page.textContent('#train-evening'), /Plus de train direct après 17:57 entre Nantes et Saint-Nazaire/);
+    // ANO-V2-05 : hors réseau en open data, horaires gardés hors ligne et aucun message « API SNCF »
+    env.timetableStatus = 0;
+    env.rtDown = true;
+    await setClock(env, new Date(MONDAY_0700.getTime() + 9 * 60e3));
+    await refreshAndWait(page);
+    assert.match(await page.textContent('#train-morning'), /Retards indisponibles \(Flux temps réel SNCF injoignable/);
+    assert.doesNotMatch(await page.textContent('#train-morning'), /API SNCF/);
   }));

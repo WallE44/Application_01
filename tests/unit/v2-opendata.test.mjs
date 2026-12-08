@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { decodeFeed, GTFS_RT_URL, GtfsRtError, STOP_SKIPPED, TRIP_CANCELED, TRIP_DELETED } from '../../app/js/core/gtfsrt.js';
-import { applyRealtime, dayKeyOf, fetchOpenDataTrains, fetchRealtime, fetchTimetable, relationKey, timetableTrains, TIMETABLE_URL } from '../../app/js/core/opendata.js';
+import { applyRealtime, dayKeyOf, fetchOpenDataTrains, fetchRealtime, fetchTimetable, hasRelation, relationKey, RT_MAX_AGE_MS, timetableTrains, TIMETABLE_URL } from '../../app/js/core/opendata.js';
 import { selectEvening, selectMorning, trainState } from '../../app/js/core/trains.js';
 import { encodeFeed, unix } from '../helpers/fake-gtfsrt.mjs';
 import { timetableJson, tripIdOf } from '../helpers/fake-sncf.mjs';
@@ -129,7 +129,7 @@ test('Téléchargements open data : horaires et flux, erreurs claires', async ()
   const f = await fetchRealtime([tripIdOf('858107', MON)], { fetchImpl });
   assert.equal(f.updates.size, 1);
   assert.equal(calls[1].url, GTFS_RT_URL, 'aucun paramètre envoyé (ENF-09)');
-  const both = await fetchOpenDataTrains({ dirs: { morning: { fromUic: SN, toUic: NA }, evening: { fromUic: NA, toUic: SN } }, day: MON, isToday: true, fetchImpl });
+  const both = await fetchOpenDataTrains({ dirs: { morning: { fromUic: SN, toUic: NA }, evening: { fromUic: NA, toUic: SN } }, day: MON, isToday: true, fetchImpl, now: 1796700000 * 1000 });
   assert.equal(both.rtError, null);
   assert.equal(both.morning.find((x) => x.number === '858107').arr, t('08:27'));
   assert.equal(both.evening.length, 6);
@@ -151,6 +151,20 @@ test('Téléchargements open data : horaires et flux, erreurs claires', async ()
   assert.equal(await code(fetchTimetable({ fetchImpl: async () => res(null, { bad: true }) })), 'invalid');
   assert.equal(await code(fetchRealtime([], { fetchImpl: async () => res(new Uint8Array([0x08])) })), 'invalid');
   assert.equal(await code(fetchRealtime([], { fetchImpl: async () => res(null, { bad: true }) })), 'invalid');
+  // ANO-V2-01 : flux émis il y a plus de 15 min = traité comme en panne (horaires théoriques + avertissement)
+  const feedTs = 1796700000 * 1000;
+  const fresh = await fetchOpenDataTrains({ dirs: { morning: { fromUic: SN, toUic: NA } }, day: MON, isToday: true, fetchImpl, now: feedTs + RT_MAX_AGE_MS });
+  assert.equal(fresh.rtError, null, '15 min tout juste : accepté');
+  const old = await fetchOpenDataTrains({ dirs: { morning: { fromUic: SN, toUic: NA } }, day: MON, isToday: true, fetchImpl, now: feedTs + 3 * 3600e3 });
+  assert.equal(old.rtError.code, 'stale');
+  const hh = new Date(feedTs);
+  assert.equal(old.rtError.message, `flux du ${String(hh.getHours()).padStart(2, '0')}:${String(hh.getMinutes()).padStart(2, '0')}, trop ancien`);
+  assert.ok(old.morning.every((x) => x.realtime === false), 'absent du flux : horaire théorique, pas « à l’heure »');
+  // ANO-V2-04 : relation préparée dans les 2 sens
+  assert.equal(hasRelation(TT, SN, NA), true);
+  assert.equal(hasRelation(TT, SN, '87481614'), false);
+  assert.equal(hasRelation({ relations: { [relationKey(SN, NA)]: {} } }, SN, NA), false, 'un seul sens');
+  assert.equal(hasRelation(null, SN, NA), false);
   const slow = (url, { signal }) => new Promise((_, rej) => signal.addEventListener('abort', () => rej(new Error('abort'))));
   assert.equal(await code(fetchTimetable({ fetchImpl: slow, timeoutMs: 5 })), 'network');
 });

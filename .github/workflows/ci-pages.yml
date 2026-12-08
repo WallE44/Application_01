@@ -42,6 +42,7 @@ jobs:
     permissions:
       pages: write
       id-token: write
+      actions: write # keepalive (ANO-V2-02)
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
@@ -56,6 +57,11 @@ jobs:
           node-version: 22
       - name: Horaires SNCF sans clé (GTFS ouvert SNCF, 8 jours, relations de data/relations-sncf.json)
         run: TZ=Europe/Paris node scripts/horaires-sncf.mjs --fallback https://walle44.github.io/Application_01/data/horaires-sncf.json
+      - name: Keepalive de la tâche de nuit (GitHub la désactive après 60 jours sans activité, ANO-V2-02)
+        if: github.event_name == 'schedule'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api -X PUT "repos/${{ github.repository }}/actions/workflows/ci-pages.yml/enable"
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
