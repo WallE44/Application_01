@@ -53,4 +53,4 @@ C'est la police système du téléphone (Roboto sur le S21), pour un chargement 
 
 ## 5. Ton
 
-Phrases courtes et directes, au tutoiement implicite (« Prenez vos vêtements de pluie »), en français. Pas de jargon technique à l'écran.
+Phrases courtes et directes, au vouvoiement (« Prenez vos vêtements de pluie »), en français. Pas de jargon technique à l'écran.
