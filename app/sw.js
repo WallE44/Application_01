@@ -13,6 +13,8 @@ const SHELL = [
   'icons/icon-192.png',
   'icons/icon-512.png',
   'icons/icon-maskable-512.png',
+  'img/logo-clair.svg',
+  'img/logo-sombre.svg',
   'index.html',
   'js/core/address.js',
   'js/core/auth.js',
