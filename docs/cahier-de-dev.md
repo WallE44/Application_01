@@ -1,4 +1,4 @@
-# Application_01 · Cahier de développement v2.0.4
+# Application_01 · Cahier de développement v2.0.5
 
 Rédigé par Dev_A le 06/12/2026, d'après l'EDB v2 v1.0 et la SDB v2 v1.0 validées par user_01 le 06/12/2026 (contenu des EDB v2 v0.3 et SDB v2 v0.2). Ce cahier trace chaque exigence nouvelle ou modifiée de la SDB v2 jusqu'à sa preuve. Il est soumis à la validation de user_01 avant la recette (Rec_A). Le cahier de la v1 (v1.0.1) reste dans [cahier-de-dev-v1.md](cahier-de-dev-v1.md) : les exigences reprises sans changement y sont tracées, et leurs tests passent toujours (non-régression).
 
@@ -160,7 +160,7 @@ Le 08/12, le site des clés SNCF est toujours en panne. user_01 choisit « Les d
 
 Format du GTFS SNCF relevé le 08/12 sur le PC de user_01 (dossier « Etude SNCF ») : pas de `calendar.txt`, jours de circulation dans `calendar_dates.txt` ; arrêts `StopPoint:OCE<mode>-<code UIC>` ; numéro du train dans `trip_headsign` ; heures au-delà de 24:00 pour les trains après minuit ; 27 trains directs Saint-Nazaire → Nantes le 08/12.
 
-Nouvelles interprétations à valider par user_01 :
+Nouvelles interprétations, **validées par user_01 le 08/12/2026** :
 
 | N° | Sujet | Interprétation |
 | --- | --- | --- |
@@ -214,3 +214,4 @@ TZ=Europe/Paris node scripts/horaires-sncf.mjs   # horaires sans clé (Internet 
 | v2.0.3 | 06/12/2026 | Dev_A | Tests sur l'API SNCF réelle R-01 à R-06 (section 8 ter), à lancer dès que la clé est disponible |
 | v2.0.2 | 06/12/2026 | Dev_A | Interprétations I-01 à I-12 validées par user_01 ; I-04 modifié : trains directs seulement ; rendus concurrents de l'accueil corrigés |
 | v2.0.4 | 08/12/2026 | Dev_A | Repli sans clé (open data SNCF) sur décision de user_01 : horaires préparés chaque nuit + flux temps réel ; interprétations I-13 à I-15 (section 8 quater) |
+| v2.0.5 | 08/12/2026 | Dev_A | Interprétations I-13 à I-15 validées par user_01 |
