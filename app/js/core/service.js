@@ -5,6 +5,7 @@ import { addDays, hourKey, isStale, isWorkingDay } from './rules.js';
 import { withDefaults } from './settings.js';
 import { KEYS } from './store.js';
 import { fetchForecast } from './weather.js';
+import { fetchOpenDataTrains } from './opendata.js';
 import {
   eveningLimit,
   fetchTrains,
@@ -85,7 +86,8 @@ export async function getTrainReport({ store, logger, userId, refresh = true, fe
   const day = addDays(new Date(now), dayOffset);
   if (!isWorkingDay(day, trip.workdays)) return { status: 'day-off' };
   const settings = await loadSettings(store);
-  if (!settings.sncfKey) return { status: 'no-key' };
+  const openData = settings.trainProvider === 'open-data';
+  if (!openData && !settings.sncfKey) return { status: 'no-key' };
 
   const { durationMin } = tripMetrics(trip, settings);
   const dayKey = hourKey(day).slice(0, 10);
@@ -99,30 +101,49 @@ export async function getTrainReport({ store, logger, userId, refresh = true, fe
   for (const k of Object.keys(cache)) if (k.slice(0, 10) < today) delete cache[k]; // jours passés
   let dirty = false;
 
-  const out = { status: 'ok', day: dayKey };
+  // Open data : un seul téléchargement (horaires + flux temps réel) pour les 2 sens.
+  let shared = null;
+  const loadOpenData = () =>
+    (shared ??= fetchOpenDataTrains({
+      dirs: { morning: { fromUic: from.uic, toUic: to.uic }, evening: { fromUic: to.uic, toUic: from.uic } },
+      day,
+      isToday: dayOffset === 0,
+      fetchImpl,
+    }));
+  const SOURCE = openData ? 'Open data SNCF' : 'API SNCF';
+
+  const out = { status: 'ok', day: dayKey, provider: settings.trainProvider };
   await Promise.all(
     Object.entries(dirs).map(async ([dir, d]) => {
       const cacheKey = `${dayKey}|${dir}`;
-      const sig = `${d.from.uic}>${d.to.uic}@${d.limit}`;
+      const sig = `${settings.trainProvider}:${d.from.uic}>${d.to.uic}@${d.limit}`;
       let entry = cache[cacheKey]?.sig === sig ? cache[cacheKey] : null;
       let error = null;
       let errorCode = null;
+      let rtWarning = null;
       // RG-16 : au plus un appel par sens toutes les 2 min (cache)
       if (refresh && (!entry || now - entry.fetchedAt >= TRAIN_MIN_INTERVAL_MS)) {
         try {
-          const datetime = new Date(dir === 'morning' ? d.limit - MORNING_WINDOW_MS : d.limit);
-          const trains = await fetchTrains({ key: settings.sncfKey, fromUic: d.from.uic, toUic: d.to.uic, datetime, minJourneys: dir === 'morning' ? 6 : 4, fetchImpl });
-          entry = { sig, fetchedAt: now, trains };
+          let trains;
+          if (openData) {
+            const od = await loadOpenData();
+            trains = od[dir];
+            if (od.rtError) rtWarning = od.rtError.message;
+          } else {
+            const datetime = new Date(dir === 'morning' ? d.limit - MORNING_WINDOW_MS : d.limit);
+            trains = await fetchTrains({ key: settings.sncfKey, fromUic: d.from.uic, toUic: d.to.uic, datetime, minJourneys: dir === 'morning' ? 6 : 4, fetchImpl });
+          }
+          entry = { sig, fetchedAt: now, trains, rtWarning };
           cache[cacheKey] = entry;
           dirty = true;
-          await logger?.log('train', `API SNCF : ${trains.length} train(s) ${d.from.name} → ${d.to.name} (${DIR_LABEL[dir]} du ${dayKey.slice(8, 10)}/${dayKey.slice(5, 7)})`);
+          await logger?.log('train', `${SOURCE} : ${trains.length} train(s)${rtWarning ? ' sans temps réel' : ''} ${d.from.name} → ${d.to.name} (${DIR_LABEL[dir]} du ${dayKey.slice(8, 10)}/${dayKey.slice(5, 7)})`);
         } catch (e) {
           error = e.message;
           errorCode = e.code ?? 'error';
-          await logger?.log('error', `API SNCF (${DIR_LABEL[dir]}) : ${e.message}`);
+          await logger?.log('error', `${SOURCE} (${DIR_LABEL[dir]}) : ${e.message}`);
         }
       }
-      const res = { from: d.from, to: d.to, limit: d.limit, error, errorCode, fetchedAt: entry?.fetchedAt ?? null, stale: false, trains: [] };
+      const res = { from: d.from, to: d.to, limit: d.limit, error, errorCode, rtWarning: entry?.rtWarning ?? null, fetchedAt: entry?.fetchedAt ?? null, stale: false, trains: [] };
       if (entry) {
         res.stale = now - entry.fetchedAt > TRAIN_STALE_AFTER_MS;
         const { first, second } = d.select(entry.trains, d.limit);

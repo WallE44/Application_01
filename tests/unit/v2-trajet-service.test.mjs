@@ -116,10 +116,12 @@ test('RG-09 v2 paramètres : clé SNCF facultative, fournisseur en liste fermée
   delete v1.sncfKey;
   assert.deepEqual(withDefaults(v1), { ...S, speedBike: 20 });
   const { trainProvider, sncfKey, ...noTrain } = S;
-  assert.equal(validateSettings(noTrain).value.trainProvider, 'api-sncf');
+  assert.equal(validateSettings(noTrain).value.trainProvider, 'open-data');
+  assert.equal(validateSettings({ ...S, trainProvider: 'api-sncf' }).ok, true);
 });
 
-async function setup(trip = withTrain(), settings = { ...S, sncfKey: KEY }) {
+const API = { ...S, trainProvider: 'api-sncf' };
+async function setup(trip = withTrain(), settings = { ...API, sncfKey: KEY }) {
   const store = memoryStore();
   await store.set(KEYS.trip('u1'), trip);
   await store.set(KEYS.settings, settings);
@@ -200,11 +202,11 @@ test('EXG-23 / RG-15 trains de demain', async () => {
 
 test('EXG-26 sans clé, sans train, clé refusée : pas de plantage', async () => {
   assert.equal((await getTrainReport({ ...(await setup()), now: MON_0700, refresh: false })).status, 'ok');
-  assert.deepEqual(await getTrainReport({ ...(await setup(withTrain(), S)), now: MON_0700 }), { status: 'no-key' });
+  assert.deepEqual(await getTrainReport({ ...(await setup(withTrain(), API)), now: MON_0700 }), { status: 'no-key' });
   assert.deepEqual(await getTrainReport({ ...(await setup(base())), now: MON_0700 }), { status: 'off' });
   const empty = memoryStore();
   assert.deepEqual(await getTrainReport({ store: empty, userId: 'u1', now: MON_0700 }), { status: 'no-trip' });
-  const refused = await getTrainReport({ ...(await setup(withTrain(), { ...S, sncfKey: 'mauvaise' })), fetchImpl: fakeSncfFetch(), now: MON_0700 });
+  const refused = await getTrainReport({ ...(await setup(withTrain(), { ...API, sncfKey: 'mauvaise' })), fetchImpl: fakeSncfFetch(), now: MON_0700 });
   assert.equal(refused.morning.errorCode, 'refused');
   assert.deepEqual(refused.morning.trains, []);
   const none = await getTrainReport({ ...(await setup()), fetchImpl: fakeSncfFetch({ noTrains: true }), now: MON_0700 });
@@ -241,7 +243,7 @@ test('RG-17 notification : verdict + 1er train du matin, ligne omise sans donné
   assert.equal(await maybeNotify({ ...env, show, now: at(7, 7, 30), fetchImpl }), 'sent');
   assert.equal(sent[0].body, 'Prenez vos vêtements de pluie. Gants hiver.\nTrain 07:42 → 08:25, retard de 6 min');
   // Sans clé : pas de ligne train
-  const env2 = await setup(withTrain(), S);
+  const env2 = await setup(withTrain(), API);
   await env2.store.set(KEYS.notify, { enabled: true, userId: 'u1' });
   const sent2 = [];
   await maybeNotify({ ...env2, show: async (t, o) => sent2.push(o), now: at(7, 7, 30), fetchImpl });
@@ -258,4 +260,47 @@ test('RG-17 notification : verdict + 1er train du matin, ligne omise sans donné
   assert.equal(notificationText(rep).body, 'Pas besoin de vêtements de pluie aujourd’hui. Gants été.');
   assert.equal(notificationText(rep, { status: 'ok', morning: { trains: [] } }).body, 'Pas besoin de vêtements de pluie aujourd’hui. Gants été.');
   assert.equal(notificationText(rep, { status: 'ok' }).body, 'Pas besoin de vêtements de pluie aujourd’hui. Gants été.');
+});
+
+test('Open data (sans clé, fournisseur par défaut) : un seul téléchargement pour les 2 sens', async () => {
+  const { encodeFeed } = await import('../helpers/fake-gtfsrt.mjs');
+  const { timetableJson, tripIdOf } = await import('../helpers/fake-sncf.mjs');
+  const MON = new Date(2026, 11, 7);
+  const TUE = new Date(2026, 11, 8);
+  const tt = timetableJson([MON, TUE]);
+  const feed = encodeFeed([
+    { tripId: tripIdOf('858107', MON), startDate: '20261207', updates: [{ stopId: 'StopPoint:OCETrain TER-87481002', arrival: { delay: 2400 } }] },
+    { tripId: tripIdOf('858158', MON), startDate: '20261207', relationship: 3 },
+  ]);
+  const calls = [];
+  const mk = (rtOk = true) => async (url) => {
+    calls.push(url);
+    if (url === 'data/horaires-sncf.json') return { ok: true, status: 200, json: async () => tt };
+    if (!rtOk) return { ok: false, status: 502 };
+    return { ok: true, status: 200, arrayBuffer: async () => feed.buffer };
+  };
+  const env = await setup(withTrain(), S); // paramètres par défaut : open data, sans clé
+  const r = await getTrainReport({ ...env, fetchImpl: mk(), now: MON_0700 });
+  assert.equal(r.provider, 'open-data');
+  assert.equal(calls.length, 2, 'horaires + flux, une fois pour les 2 sens');
+  assert.equal(r.morning.trains[0].train.number, '858107');
+  assert.equal(r.morning.trains[0].state.label, 'retard de 40 min');
+  assert.equal(r.morning.trains[0].state.compromised, true);
+  assert.equal(r.morning.trains[1].state.label, 'à l’heure');
+  assert.equal(r.evening.trains[0].state.code, 'cancelled');
+  const logs = await env.logger.list();
+  assert.ok(logs.some((e) => /Open data SNCF : 7 train\(s\) Saint-Nazaire → Nantes/.test(e.message)));
+  // Demain : horaires théoriques
+  const tue = await getTrainReport({ ...env, fetchImpl: mk(), now: MON_0700, dayOffset: 1 });
+  assert.equal(tue.morning.trains[0].state.label, 'horaire théorique');
+  // Flux temps réel en panne : trains théoriques + avertissement
+  const env2 = await setup(withTrain(), S);
+  const w = await getTrainReport({ ...env2, fetchImpl: mk(false), now: MON_0700 });
+  assert.match(w.morning.rtWarning, /HTTP 502/);
+  assert.equal(w.morning.trains[0].state.label, 'horaire théorique');
+  assert.ok((await env2.logger.list()).some((e) => /sans temps réel/.test(e.message)));
+  // Gares non préparées dans le fichier
+  const env3 = await setup(withTrain({ train: { enabled: true, from: SAINT_NAZAIRE, to: { name: 'Savenay', uic: '87481838' }, marginMin: 5 } }), S);
+  const rel = await getTrainReport({ ...env3, fetchImpl: mk(), now: MON_0700 });
+  assert.equal(rel.morning.errorCode, 'relation');
 });

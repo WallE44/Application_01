@@ -142,3 +142,20 @@ export function fakeSncfFetch(scenario = {}, calls = []) {
     return { ok: status >= 200 && status < 300, status, json: async () => json };
   };
 }
+
+/** Fichier data/horaires-sncf.json simulé (format produit par scripts/horaires-sncf.mjs). */
+export function timetableJson(days, { morning = MORNING_TT, evening = EVENING_TT } = {}) {
+  const min = (hhmm) => {
+    const [h, m] = hhmm.split(':').map(Number);
+    return h * 60 + m;
+  };
+  const dk = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  const rel = (tt) => Object.fromEntries(days.map((d) => [dk(d), tt.map(([dep, arr, n]) => ({ tripId: tripIdOf(n, d), number: n, mode: 'TER', dep: min(dep), arr: min(arr) }))]));
+  return {
+    version: 1,
+    generatedAt: '2026-12-07T02:30:00Z',
+    source: 'https://eu.ftp.opendatasoft.com/sncf/plandata/Export_OpenData_SNCF_GTFS_NewTripId.zip',
+    relations: { [`${SAINT_NAZAIRE.uic}>${NANTES.uic}`]: rel(morning), [`${NANTES.uic}>${SAINT_NAZAIRE.uic}`]: rel(evening) },
+  };
+}
+export const tripIdOf = (n, d) => `OCESN${n}F1187_F:TER:FR:Line::TEST::87481705:87481002:${d.getDate()}`;

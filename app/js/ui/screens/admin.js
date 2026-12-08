@@ -28,7 +28,7 @@ const FIELDS = [
 ];
 
 const LABELS = Object.fromEntries(FIELDS.map(([key, label]) => [key, label]));
-const PROVIDER_LABELS = { 'api-sncf': 'API SNCF (api.sncf.com)' };
+const PROVIDER_LABELS = { 'open-data': 'Open data SNCF (sans clé)', 'api-sncf': 'API SNCF (api.sncf.com, clé)' };
 
 export async function renderAdminParams(view, ctx) {
   const s = await loadSettings(ctx.store);
@@ -42,7 +42,7 @@ export async function renderAdminParams(view, ctx) {
   inputs.weatherSource = h('select', { id: 'p-weatherSource' }, WEATHER_SOURCES.map((w) => h('option', { value: w, selected: w === s.weatherSource }, 'Open-Meteo')));
   // v2 : section Trains (EXG-25). La clé est masquée et n'apparaît jamais dans les journaux (ENF-10).
   inputs.trainProvider = h('select', { id: 'p-trainProvider' }, TRAIN_PROVIDERS.map((p) => h('option', { value: p, selected: p === s.trainProvider }, PROVIDER_LABELS[p])));
-  inputs.sncfKey = h('input', { type: 'password', id: 'p-sncfKey', value: s.sncfKey, autocomplete: 'off', autocapitalize: 'none', spellcheck: false, placeholder: 'Vide = bloc train désactivé' });
+  inputs.sncfKey = h('input', { type: 'password', id: 'p-sncfKey', value: s.sncfKey, autocomplete: 'off', autocapitalize: 'none', spellcheck: false, placeholder: 'Facultative avec l’open data' });
   const keyResult = h('p', { class: 'small', id: 'key-result', role: 'status' });
   const testBtn = h(
     'button',
@@ -101,7 +101,7 @@ export async function renderAdminParams(view, ctx) {
       inputs.trainProvider,
       h('label', { for: 'p-sncfKey' }, 'Clé API SNCF (token développeur)'),
       inputs.sncfKey,
-      h('p', { class: 'muted small' }, 'Clé gratuite à demander sur numerique.sncf.com. Elle reste sur ce téléphone et n’est envoyée qu’à api.sncf.com.'),
+      h('p', { class: 'muted small' }, 'Clé utilisée seulement avec le fournisseur « API SNCF ». Gratuite, à demander sur numerique.sncf.com. Elle reste sur ce téléphone et n’est envoyée qu’à api.sncf.com.'),
       h('div', { class: 'actions' }, testBtn),
       keyResult,
     ),

@@ -24,9 +24,11 @@ async function refreshAndWait(page) {
   await page.waitForSelector('#refresh:not([disabled]):not([data-old])');
 }
 
+/** Fournisseur « API SNCF (clé) » avec la clé donnée (vide = sans clé). */
 async function setKey(page, base, key = KEY) {
   await page.goto(base + '#/admin/parametres');
   await page.waitForSelector('#p-sncfKey');
+  await page.selectOption('#p-trainProvider', 'api-sncf');
   await page.fill('#p-sncfKey', key);
   await page.click('#save-params');
   await page.waitForSelector('#params-msg .alert.success');
@@ -75,7 +77,7 @@ test('EXG-25 clé SNCF masquée, testée, absente des journaux ; CSP limitée au
     assert.ok(db.logs.every((l) => !l.message.includes(KEY)), 'ENF-10 : clé absente des journaux');
     const csp = await page.getAttribute('meta[http-equiv=Content-Security-Policy]', 'content');
     const connect = csp.match(/connect-src ([^;]+);/)[1].split(' ');
-    assert.deepEqual(connect, ["'self'", 'https://api.open-meteo.com', 'https://api-adresse.data.gouv.fr', 'https://data.geopf.fr', 'https://api.sncf.com', 'https://data.sncf.com']);
+    assert.deepEqual(connect, ["'self'", 'https://api.open-meteo.com', 'https://api-adresse.data.gouv.fr', 'https://data.geopf.fr', 'https://api.sncf.com', 'https://data.sncf.com', 'https://proxy.transport.data.gouv.fr']);
   }));
 
 test('EXG-17 à EXG-19 / EXG-24 Mon trajet : gares, marge, 5 points de passage', () =>
@@ -214,6 +216,7 @@ test('EXG-26 / ENF-06 sans clé, clé refusée, API en panne : verdict affiché,
     const { page, base } = env;
     await setupAdmin(page, base);
     await fullTrip(page);
+    await setKey(page, base, '');
     await page.goto(base + '#/accueil');
     await homeReady(page);
     assert.match(await page.textContent('#train-off'), /clé API SNCF n’est pas renseignée/);
@@ -234,4 +237,39 @@ test('EXG-26 / ENF-06 sans clé, clé refusée, API en panne : verdict affiché,
     await homeReady(page);
     assert.match(await page.textContent('#train-morning'), /Aucun train direct trouvé entre Saint-Nazaire et Nantes/);
     await shot(page, 'v2-05-sans-train');
+  }));
+
+test('Open data sans clé (par défaut) : horaires préparés + retards du flux temps réel, flux en panne', () =>
+  withEnv(async (env) => {
+    const { page, base } = env;
+    const { encodeFeed } = await import('../helpers/fake-gtfsrt.mjs');
+    const { tripIdOf } = await import('../helpers/fake-sncf.mjs');
+    const MON = new Date(2026, 11, 7);
+    // 858103 (06:45 → 07:28) : 30 min de retard à Nantes ; 858158 (18:35) supprimé
+    env.rtFeed = encodeFeed([
+      { tripId: tripIdOf('858103', MON), startDate: '20261207', updates: [{ stopId: 'StopPoint:OCETrain TER-87481002', arrival: { delay: 1800 } }] },
+      { tripId: tripIdOf('858158', MON), startDate: '20261207', relationship: 3 },
+    ]);
+    await setupAdmin(page, base);
+    await fullTrip(page); // aucune clé saisie
+    await page.goto(base + '#/accueil');
+    await homeReady(page);
+    assert.equal(await page.locator('#train-off').count(), 0, 'pas de message « clé manquante »');
+    const morning = await page.$$eval('#train-morning li.train', (els) => els.map((e) => [e.dataset.compromised ?? '', e.textContent]));
+    assert.equal(morning.length, 2);
+    assert.match(morning[0][1], /06:45 → 07:28/);
+    assert.match(morning[0][1], /retard de 30 min · correspondance compromise/);
+    assert.equal(morning[0][0], '1');
+    const evening = await page.$$eval('#train-evening li.train', (els) => els.map((e) => [e.dataset.state, e.textContent]));
+    assert.match(evening[0][1], /18:05 → 18:48/);
+    assert.equal(evening[1][0], 'cancelled');
+    assert.equal(env.sncfCalls.length, 0, 'aucun appel à api.sncf.com');
+    assert.deepEqual(env.openDataCalls, ['horaires', 'temps-reel'], 'un seul téléchargement pour les 2 sens');
+    await shot(page, 'v2-06-accueil-open-data');
+    // Flux temps réel en panne : horaires théoriques affichés avec un avertissement
+    await setClock(env, new Date(MONDAY_0700.getTime() + 3 * 60e3));
+    env.rtDown = true;
+    await refreshAndWait(page);
+    assert.match(await page.textContent('#train-morning'), /Retards indisponibles/);
+    assert.equal(await page.locator('#train-morning li.train').count(), 2);
   }));

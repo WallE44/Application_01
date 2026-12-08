@@ -17,7 +17,7 @@ test('Paramètres admin : défauts conformes à la SDB', () => {
   assert.deepEqual({ ...DEFAULT_SETTINGS }, {
     speedWalk: 5, speedScooter: 15, speedBike: 18, rainAdvisedPct: 30, rainRequiredPct: 50,
     rainRequiredMm: 0.5, glovesWinterBelowC: 10, notifyTime: '07:30', detourCoef: 1.3, weatherSource: 'open-meteo',
-    trainProvider: 'api-sncf', sncfKey: '',
+    trainProvider: 'open-data', sncfKey: '',
   });
 });
 

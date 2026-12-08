@@ -70,6 +70,8 @@ function legTable(leg, settings) {
 // ---------- Trains ----------
 
 const ERROR_TEXT = {
+  relation: 'horaires sans clé non préparés pour ces gares (à ajouter dans data/relations-sncf.json du dépôt).',
+  outdated: 'fichier des horaires SNCF trop ancien (la mise à jour de la nuit a échoué).',
   'no-key': 'la clé API SNCF n’est pas renseignée (Paramètres admin).',
   refused: 'la clé API SNCF est refusée (à vérifier dans les Paramètres admin).',
   quota: 'le quota de l’API SNCF est dépassé, réessayez plus tard.',
@@ -117,6 +119,7 @@ function trainBlock(dir, data, { title, trip }) {
   }
   if (data.error) parts.push(alertBox(`Mise à jour impossible (${ERROR_TEXT[data.errorCode] ?? data.error}) : derniers trains connus.`, 'warn'));
   if (data.stale) parts.push(h('div', { class: 'alert', role: 'status' }, '⚠ Horaires de plus de 30 min : ils peuvent ne plus être à jour.'));
+  if (data.rtWarning) parts.push(alertBox(`Retards indisponibles (${data.rtWarning}) : horaires théoriques affichés.`, 'warn'));
   if (data.trains.length === 0) {
     parts.push(h('p', { class: 'empty' }, `Aucun train direct trouvé entre ${route.replace(' → ', ' et ')}.`));
   } else {

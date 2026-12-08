@@ -6,7 +6,8 @@ import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { serve } from '../../scripts/serve.mjs';
 import { openMeteoJson } from '../helpers/fake-weather.mjs';
-import { GARES, respond } from '../helpers/fake-sncf.mjs';
+import { GARES, respond, timetableJson } from '../helpers/fake-sncf.mjs';
+import { encodeFeed } from '../helpers/fake-gtfsrt.mjs';
 
 const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
@@ -54,6 +55,12 @@ export async function startEnv({ persistent = false, userDataDir } = {}) {
     sncf: {}, // scénario API SNCF simulée (voir tests/helpers/fake-sncf.mjs)
     sncfCalls: [],
     stationsCalls: 0,
+    // Open data sans clé : horaires préparés (data/horaires-sncf.json) et flux temps réel GTFS-RT simulés
+    timetable: timetableJson(Array.from({ length: 8 }, (_, i) => new Date(2026, 11, 7 + i))),
+    timetableStatus: 200,
+    rtFeed: encodeFeed([]),
+    rtDown: false,
+    openDataCalls: [],
     externalRequests: [],
   };
   const options = { ...S21_ULTRA, permissions: ['geolocation', 'notifications'], geolocation: { latitude: NANTES_HOME.lat, longitude: NANTES_HOME.lon } };
@@ -120,6 +127,16 @@ export async function installRoutes(env) {
   await ctx.route('https://data.sncf.com/**', async (route) => {
     env.stationsCalls++;
     await route.fulfill({ json: GARES, headers: cors });
+  });
+  await ctx.route(env.base + 'data/horaires-sncf.json*', async (route) => {
+    env.openDataCalls.push('horaires');
+    if (env.timetableStatus !== 200) return route.fulfill({ status: env.timetableStatus, body: '' });
+    await route.fulfill({ json: env.timetable });
+  });
+  await ctx.route('https://proxy.transport.data.gouv.fr/**', async (route) => {
+    env.openDataCalls.push('temps-reel');
+    if (env.rtDown) return route.abort('internetdisconnected');
+    await route.fulfill({ body: Buffer.from(env.rtFeed), contentType: 'application/octet-stream', headers: cors });
   });
   await ctx.route('https://tile.openstreetmap.org/**', (route) => route.fulfill({ body: PNG_1PX, contentType: 'image/png' }));
 }

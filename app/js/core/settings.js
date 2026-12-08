@@ -11,13 +11,13 @@ export const DEFAULT_SETTINGS = Object.freeze({
   notifyTime: '07:30',
   detourCoef: 1.3,
   weatherSource: 'open-meteo',
-  trainProvider: 'api-sncf',
+  trainProvider: 'open-data',
   sncfKey: '',
 });
 
 export const WEATHER_SOURCES = Object.freeze(['open-meteo']);
-/** v2 : fournisseur des données train (liste fermée, API SNCF seule en v2). */
-export const TRAIN_PROVIDERS = Object.freeze(['api-sncf']);
+/** v2 : fournisseur des données train (liste fermée). « open-data » : sans clé (décision user_01 du 08/12/2026). */
+export const TRAIN_PROVIDERS = Object.freeze(['open-data', 'api-sncf']);
 /** Clé API SNCF : jeton sans espace (lettres, chiffres, tirets), 200 caractères au plus. */
 export const SNCF_KEY_RE = /^[A-Za-z0-9._~+/=-]{1,200}$/;
 
@@ -68,7 +68,7 @@ export function validateSettings(input) {
     value.weatherSource = input.weatherSource;
   }
   if (!TRAIN_PROVIDERS.includes(input?.trainProvider ?? DEFAULT_SETTINGS.trainProvider)) {
-    errors.push('Fournisseur trains : seule l’API SNCF est disponible');
+    errors.push('Fournisseur trains : open data SNCF ou API SNCF');
   } else {
     value.trainProvider = input?.trainProvider ?? DEFAULT_SETTINGS.trainProvider;
   }
