@@ -31,6 +31,9 @@ jobs:
         run: npm run test:e2e
       - name: Tests de recette (Rec_A)
         run: npm run test:recette
+      - name: Tests sur les vraies données ouvertes SNCF (non bloquant)
+        continue-on-error: true
+        run: npm run test:opendata
 
   deploy:
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
