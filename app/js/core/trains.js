@@ -187,6 +187,17 @@ const hhmm = (ms) => {
   return `${pad(d.getHours())}:${pad(d.getMinutes())}`;
 };
 
+/**
+ * ANO-V21-01 : train proposé au choix (RG-20) incompatible avec la limite RG-11, sur les horaires théoriques.
+ * Matin : arrivée après la limite ; soir : départ avant la limite. Retourne le texte « arrive après HH:MM »
+ * ou « part avant HH:MM », ou null (compatible, ou limite inconnue).
+ */
+export function pickConflict(kind, train, limit) {
+  if (!train || !Number.isFinite(limit)) return null;
+  if (kind === 'morning') return train.arrBase > limit ? `arrive après ${hhmm(limit)}` : null;
+  return train.depBase < limit ? `part avant ${hhmm(limit)}` : null;
+}
+
 /** RG-17 : ligne train de la notification « Train HH:MM → HH:MM, à l'heure ». */
 export function trainNotificationLine(train, state) {
   if (!train) return null;

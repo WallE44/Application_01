@@ -102,12 +102,17 @@ export async function renderTrip(view, ctx) {
   }
 
   function updateMetrics() {
-    if (!trip.a || !trip.b) return (metrics.textContent = 'Renseignez A et B pour estimer la durée.');
+    if (!trip.a || !trip.b) {
+      metrics.textContent = 'Renseignez A et B pour estimer la durée.';
+      return trainSection.refreshLimits();
+    }
     try {
       const m = tripMetrics({ ...trip, manualSpeed: readManualSpeed() ?? null, mode: modeRadios.find((x) => x.radio.checked)?.code ?? trip.mode }, settings);
       metrics.textContent = `Distance estimée ${fmtNum(m.distanceKm)} km (vol d’oiseau × ${fmtNum(settings.detourCoef)}) · ${fmtNum(m.speedKmh)} km/h · ${Math.round(m.durationMin)} min`;
     } catch {
       metrics.textContent = '';
+    } finally {
+      trainSection.refreshLimits(); // ANO-V21-01 : la limite du soir dépend de la durée du trajet
     }
   }
 
@@ -206,6 +211,8 @@ export async function renderTrip(view, ctx) {
 
   const morning = timeInput('morning', trip.morning, 'Départ du matin');
   const evening = timeInput('evening', trip.evening, 'Départ du soir');
+  // ANO-V21-01 : les marques ⚠ des trains suivent les horaires saisis
+  for (const t of [morning, evening]) t.addEventListener('change', () => trainSection.refreshLimits());
   const dayBoxes = WEEKDAYS.map((d) => ({ id: d.id, box: h('input', { type: 'checkbox', id: `day-${d.id}`, checked: trip.workdays.includes(d.id) }), d }));
   const modeRadios = Object.entries(MODES).map(([code, m]) => ({ code, radio: h('input', { type: 'radio', name: 'mode', id: `mode-${code}`, value: code, checked: trip.mode === code, onchange: updateMetrics }), m }));
   const manualOn = h('input', { type: 'checkbox', id: 'manual-on', checked: trip.manualSpeed != null });
@@ -231,7 +238,14 @@ export async function renderTrip(view, ctx) {
   );
 
   // Section Train (EXG-17 à EXG-19, EXG-28 à EXG-30) : module à part (O-3)
-  const trainSection = createTrainSection({ trip, ctx, settings });
+  const currentTrip = () => ({
+    ...trip,
+    morning: morning.value,
+    evening: evening.value,
+    mode: modeRadios.find((m) => m.radio.checked)?.code ?? trip.mode,
+    manualSpeed: readManualSpeed() ?? null,
+  });
+  const trainSection = createTrainSection({ trip, ctx, settings, getTrip: currentTrip });
 
   let confirmedTimes = null;
   const saveBtn = h('button', { type: 'submit', class: 'primary block', id: 'save-trip' }, 'Enregistrer mon trajet');
@@ -263,8 +277,10 @@ export async function renderTrip(view, ctx) {
         await ctx.store.set(KEYS.trip(ctx.user.id), candidate);
         await ctx.store.del(KEYS.forecast(ctx.user.id));
         await ctx.store.del(KEYS.trains(ctx.user.id));
-        mount(msg, alertBox('Trajet enregistré.', 'success'));
-        setTimeout(() => ctx.go('/accueil'), 600);
+        // ANO-V21-01 : train choisi incompatible avec les horaires → avertir sans bloquer, rester sur l'écran
+        const warnings = candidate.train.enabled ? trainSection.pickWarnings() : [];
+        mount(msg, alertBox('Trajet enregistré.', 'success'), warnings.map((w) => alertBox(w, 'warn')));
+        if (warnings.length === 0) setTimeout(() => form.isConnected && ctx.go('/accueil'), 600); // pas de retour si l'écran a été quitté
       },
     },
     h('div', { class: 'card' }, pointBlock('a', 'A · Domicile'), pointBlock('b', 'B · Travail'), h('h3', {}, 'Ou touchez la carte'), targetSeg, h('div', { id: 'map', role: 'application', 'aria-label': 'Carte du trajet' }), metrics),

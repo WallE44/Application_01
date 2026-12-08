@@ -1,15 +1,19 @@
 // Mon trajet, section Train (EXG-17 à EXG-19 ; v2.1 : choix manuel EXG-28 / RG-20, avertissement EXG-30).
 // Sortie de trip.js (O-3, état des lieux du 08/12/2026).
 import { fetchTimetable, hasRelation, timetableTrains } from '../../core/opendata.js';
+import { tripMetrics } from '../../core/forecast.js';
 import { addDays, isWorkingDay, MARGIN_MAX, MARGIN_MIN } from '../../core/rules.js';
+import { eveningLimit, morningLimit, pickConflict } from '../../core/trains.js';
 import { loadStations, nearestStation, searchStations, toTripStation } from '../../core/stations.js';
 import { alertBox, fmtNum, h, mount } from '../dom.js';
 
 /**
  * Construit la section Train. `trip.train` est modifié en place au fil des choix.
- * Retourne { card, init, proposeArrival, read }.
+ * `getTrip()` donne les valeurs en cours de saisie de l'écran (horaires, A, B, points, mode, vitesse) :
+ * les listes de choix marquent les trains incompatibles avec la limite qui en découle (ANO-V21-01).
+ * Retourne { card, init, proposeArrival, read, refreshLimits, pickWarnings }.
  */
-export function createTrainSection({ trip, ctx, settings }) {
+export function createTrainSection({ trip, ctx, settings, getTrip = () => trip }) {
   // ---------- Train (EXG-17 à EXG-19) ----------
   let stations = null;
   let stationsP = null;
@@ -32,7 +36,25 @@ export function createTrainSection({ trip, ctx, settings }) {
   // EXG-28 / RG-20 : choix facultatif du train du matin et du soir (heure de départ théorique)
   const pickUi = {};
   const fmtMin = (min) => `${String(Math.floor(min / 60) % 24).padStart(2, '0')}:${String(min % 60).padStart(2, '0')}`;
-  function fillPick(dir, list) {
+  // Listes proposées (horaires du prochain jour de travail) gardées pour recalculer les avertissements
+  const pickLists = { morning: [], evening: [] };
+  let pickDay = null;
+  /** ANO-V21-01 : limites RG-11 du jour proposé, d'après les valeurs en cours de saisie (null si inconnue). */
+  function currentLimits() {
+    const margin = readMargin();
+    if (!pickDay || !Number.isFinite(margin)) return { morning: null, evening: null };
+    const t = getTrip();
+    const tt = { ...t, train: { marginMin: margin } };
+    let evening = null;
+    try {
+      if (t.a && t.b) evening = eveningLimit(pickDay, tt, tripMetrics(t, settings).durationMin);
+    } catch {
+      /* durée inconnue (vitesse saisie invalide) : pas d'avertissement du soir */
+    }
+    return { morning: morningLimit(pickDay, tt), evening };
+  }
+  function fillPick(dir, list, limit = currentLimits()[dir]) {
+    pickLists[dir] = list;
     const { select } = pickUi[dir];
     const current = trip.train[`${dir}Pick`] ?? '';
     const opts = [h('option', { value: '' }, 'Choix automatique (selon mes horaires et la marge)')];
@@ -41,11 +63,41 @@ export function createTrainSection({ trip, ctx, settings }) {
       const v = fmtMin(t.dep);
       if (seen.has(v)) continue;
       seen.add(v);
-      opts.push(h('option', { value: v, selected: v === current }, `${v} → ${fmtMin(t.arr)} · ${t.mode} ${t.number}`));
+      const conflict = pickConflict(dir, t, limit);
+      opts.push(h('option', { value: v, selected: v === current }, `${v} → ${fmtMin(t.arr)} · ${t.mode} ${t.number}${conflict ? ` · ⚠ ${conflict}` : ''}`));
     }
     if (current && !seen.has(current)) opts.push(h('option', { value: current, selected: true }, `${current} (train choisi)`));
     mount(select, opts);
     select.value = current;
+    showPickWarn(dir, limit);
+  }
+  /** Sur téléphone, le libellé de la liste fermée est coupé : l'avertissement du train choisi est repris dessous. */
+  function showPickWarn(dir, limit = currentLimits()[dir]) {
+    const v = pickUi[dir].select.value;
+    const t = v && pickLists[dir].find((x) => fmtMin(x.dep) === v);
+    const conflict = t && pickConflict(dir, t, limit);
+    pickUi[dir].warn.textContent = conflict ? `⚠ Ce train ${conflict} : correspondance compromise.` : '';
+    pickUi[dir].warn.hidden = !conflict;
+  }
+  /** Recalcule les marques ⚠ quand horaires, marge, mode, vitesse ou trajet changent. */
+  function refreshLimits() {
+    const lim = currentLimits();
+    for (const dir of ['morning', 'evening']) fillPick(dir, pickLists[dir], lim[dir]);
+  }
+  /** Avertissements à l'enregistrement (non bloquants) pour les trains choisis incompatibles. */
+  function pickWarnings() {
+    const lim = currentLimits();
+    const out = [];
+    for (const [dir, name] of [['morning', 'du matin'], ['evening', 'du soir']]) {
+      const v = pickUi[dir].select.value;
+      const t = v && pickLists[dir].find((x) => fmtMin(x.dep) === v);
+      const conflict = t && pickConflict(dir, t, lim[dir]);
+      if (conflict) {
+        const why = dir === 'morning' ? 'pour partir de A à l’heure avec la marge' : 'heure où vous pouvez être à la gare, avec la marge';
+        out.push(`Votre train ${name} de ${v} ${conflict} (${why}) : il est gardé, mais sera signalé comme compromis. Choisissez un autre train ou modifiez vos horaires si besoin.`);
+      }
+    }
+    return out;
   }
   /** Trains directs du prochain jour de travail (aujourd'hui compris), d'après le fichier des horaires. */
   function nextWorkingDay() {
@@ -55,10 +107,11 @@ export function createTrainSection({ trip, ctx, settings }) {
     return d;
   }
   function pickBlock(dir, title) {
-    const select = h('select', { id: `pick-${dir}`, onchange: () => (trip.train[`${dir}Pick`] = select.value || null) });
-    const autoBtn = h('button', { type: 'button', id: `pick-${dir}-auto`, onclick: () => { select.value = ''; trip.train[`${dir}Pick`] = null; } }, 'Choix automatique');
-    pickUi[dir] = { select };
-    return h('div', {}, h('label', { for: `pick-${dir}` }, title), select, h('div', { class: 'actions' }, autoBtn));
+    const select = h('select', { id: `pick-${dir}`, onchange: () => { trip.train[`${dir}Pick`] = select.value || null; showPickWarn(dir); } });
+    const autoBtn = h('button', { type: 'button', id: `pick-${dir}-auto`, onclick: () => { select.value = ''; trip.train[`${dir}Pick`] = null; showPickWarn(dir); } }, 'Choix automatique');
+    const warn = h('p', { class: 'small warn-text', id: `pick-${dir}-warn`, role: 'status', hidden: true });
+    pickUi[dir] = { select, warn };
+    return h('div', {}, h('label', { for: `pick-${dir}` }, title), select, warn, h('div', { class: 'actions' }, autoBtn));
   }
   async function checkRelation() {
     const seq = ++relationSeq;
@@ -74,6 +127,7 @@ export function createTrainSection({ trip, ctx, settings }) {
       const tt = await timetableP;
       if (seq !== relationSeq) return;
       const day = nextWorkingDay();
+      pickDay = day;
       for (const [dir, a, b] of [['morning', from, to], ['evening', to, from]]) {
         try {
           lists[dir] = timetableTrains(tt, a.uic, b.uic, day).map((t) => ({ ...t, dep: Math.round((t.depBase - day.getTime()) / 60000), arr: Math.round((t.arrBase - day.getTime()) / 60000) }));
@@ -132,7 +186,7 @@ export function createTrainSection({ trip, ctx, settings }) {
     return h('div', {}, h('label', { for: `station-${which}` }, title), input, list, label);
   }
 
-  const trainMargin = h('input', { type: 'number', id: 'train-margin', min: MARGIN_MIN, max: MARGIN_MAX, step: '1', inputmode: 'numeric', value: trip.train.marginMin });
+  const trainMargin = h('input', { type: 'number', id: 'train-margin', min: MARGIN_MIN, max: MARGIN_MAX, step: '1', inputmode: 'numeric', value: trip.train.marginMin, oninput: () => refreshLimits() });
   const nearestBtn = h('button', { type: 'button', id: 'nearest-to', onclick: () => proposeArrival(true) }, 'Proposer la gare la plus proche de A');
   const trainFields = h(
     'div',
@@ -188,5 +242,5 @@ export function createTrainSection({ trip, ctx, settings }) {
     if (!trip.train.from || !trip.train.to) checkRelation();
   }
   const read = () => ({ ...trip.train, marginMin: readMargin(), morningPick: pickUi.morning.select.value || null, eveningPick: pickUi.evening.select.value || null });
-  return { card, init, proposeArrival, read };
+  return { card, init, proposeArrival, read, refreshLimits, pickWarnings };
 }

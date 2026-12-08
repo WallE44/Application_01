@@ -1,4 +1,4 @@
-# Application_01 · Cahier de développement v2.1.0
+# Application_01 · Cahier de développement v2.1.1
 
 Rédigé par Dev_A le 06/12/2026, d'après l'EDB v2 v1.0 et la SDB v2 v1.0 validées par user_01 le 06/12/2026 (contenu des EDB v2 v0.3 et SDB v2 v0.2). Ce cahier trace chaque exigence nouvelle ou modifiée de la SDB v2 jusqu'à sa preuve. Il est soumis à la validation de user_01 avant la recette (Rec_A). Le cahier de la v1 (v1.0.1) reste dans [cahier-de-dev-v1.md](cahier-de-dev-v1.md) : les exigences reprises sans changement y sont tracées, et leurs tests passent toujours (non-régression).
 
@@ -10,12 +10,12 @@ Rédigé par Dev_A le 06/12/2026, d'après l'EDB v2 v1.0 et la SDB v2 v1.0 valid
 | Exigences modifiées EXG-08, EXG-11, EXG-12, EXG-14, EXG-15, EXG-16 | 6 validées en simulation |
 | Règles de gestion RG-01, RG-02, RG-05, RG-06, RG-09 (modifiées) et RG-10 à RG-17 (nouvelles) | 13 validées |
 | Exigences non fonctionnelles modifiées ENF-02 à ENF-11 | 8 validées en simulation, ENF-04 et ENF-11 à confirmer sur le téléphone |
-| Tests unitaires | 107 / 107 réussis (62 de la v1 + 45 de la v2) |
+| Tests unitaires | 108 / 108 réussis (62 de la v1 + 46 de la v2) |
 | Recette v2 (Rec_A, PR 6) | 15 / 15 réussis après corrections, plus aucun constat ANO-V2 (section 8 quinquies) |
 | Couverture des règles de calcul (geo, rules, forecast, settings, weather, **stations, trains, gtfsrt, opendata**) et du script `scripts/horaires-sncf.mjs` | 100 % des lignes, branches et fonctions (seuil bloquant) |
 | Tests fonctionnels (Chromium, écran S21 Ultra 384 × 854, fuseau Europe/Paris) | 28 / 28 réussis (20 de la v1 + 8 de la v2) |
 | Tests de recette v1 (non-régression) | 21 / 21 réussis |
-| Version | 2.1.0 (`package.json`, `APP_VERSION`, `VERSION` du service worker) |
+| Version | 2.1.1 (`package.json`, `APP_VERSION`, `VERSION` du service worker) |
 
 **Point d'attention principal (sections 7 et 8 quater) :** le site des clés SNCF est toujours en panne le 08/12. Sur décision de user_01 (« Les deux »), l'application fonctionne désormais **sans clé**, avec les données ouvertes de la SNCF (horaires préparés chaque nuit et flux des retards en temps réel). L'API SNCF avec clé reste disponible en option ; ses tests réels R-03 à R-06 attendent toujours la clé.
 
@@ -213,7 +213,20 @@ Preuve : U « P-V2-1 / I-16 » (`v2-opendata.test.mjs`) ; recette REC-V2-F02 (su
 
 Hors lot : voie de départ (RG-21) abandonnée par user_01 le 08/12 (flux SIRI Lite de 17 à 25 Mo par lecture, voie renseignée pour environ 1 TER sur 2) ; O-2 sans objet ; O-7 reporté.
 
-Tests de Rec_A adaptés (`tests/recette/recette-v2.test.mjs`) : REC-V2-F06 lit aussi `trip-train.js` (O-3) ; REC-V2-T02 attend la version 2.1.0.
+Tests de Rec_A adaptés (`tests/recette/recette-v2.test.mjs`) : REC-V2-F06 lit aussi `trip-train.js` (O-3) ; REC-V2-T02 attend la version 2.1.1 (après ANO-V21-01).
+
+### Correction de la recette du lot v2.1 : ANO-V21-01 (Rec_A, correction acceptée par user_01 le 08/12/2026)
+
+Constat : dans Mon trajet, on pouvait choisir un train incompatible avec ses horaires (matin : arrivée après la limite RG-11 ; soir : départ avant la limite) sans en être prévenu avant l'accueil.
+
+| Correction | Preuve |
+| --- | --- |
+| Listes « Mon train du matin / du soir » : les trains incompatibles portent « ⚠ arrive après HH:MM » (matin) ou « ⚠ part avant HH:MM » (soir), d'après les horaires théoriques du prochain jour de travail. Fonction `pickConflict` (`trains.js`) | U « ANO-V21-01 » (`v2-trains`) ; F « EXG-28 / EXG-29 / RG-20 » |
+| Les marques suivent sans enregistrer les changements faits sur le même écran : horaires du matin et du soir, marge, mode, vitesse manuelle, A, B et points de passage (durée du trajet pour la limite du soir). Le train choisi reste sélectionné | F (08:10 → plus de ⚠ ; marge 20 → limite 07:50 ; à pied → ⚠ du soir) |
+| Le libellé étant coupé dans la liste fermée sur le S21, l'avertissement du train choisi est repris sous la liste (« ⚠ Ce train arrive après 07:55 : correspondance compromise. ») | F ; capture v2-07 |
+| Enregistrement non bloquant : « Trajet enregistré. » puis un avertissement par train incompatible ; l'écran reste ouvert pour corriger (pas de retour automatique à l'accueil dans ce cas) | F (2 avertissements, page restée sur Mon trajet) |
+
+Limite inconnue (A ou B absent, vitesse invalide, horaires non chargés hors ligne) : aucune marque, comme avant. Version passée en 2.1.1 (service worker compris, pour que le téléphone reçoive la correction).
 
 ## 9. Vérifications à faire sur le Samsung S21 Ultra (recette, sans clé ; avec la clé quand elle sera disponible)
 
@@ -232,7 +245,7 @@ Générées par les tests fonctionnels dans `docs/captures/` : `v2-01-parametres
 ## 11. Reproduire les preuves
 
 ```bash
-npm run test:unit      # 107 tests + couverture 100 % des règles de calcul
+npm run test:unit      # 108 tests + couverture 100 % des règles de calcul
 npm install --no-save playwright && npx playwright install chromium
 npm run test:e2e       # 28 tests fonctionnels (API SNCF, open data, gares, météo, adresses simulées)
 npm run test:recette   # 37 tests de recette (v1 et v2, Rec_A)
@@ -255,3 +268,4 @@ TZ=Europe/Paris node scripts/horaires-sncf.mjs   # horaires sans clé (Internet 
 | v2.0.7 | 08/12/2026 | Dev_A | ANO-V2-06 : téléchargement du flux temps réel limité (P-V2-1 « oui » de user_01), interprétation I-16 |
 | v2.0.8 | 08/12/2026 | Dev_A | I-16 validée par user_01 ; v2 publiée (PR 5 fusionnée, commit e011be7) |
 | v2.1.0 | 08/12/2026 | Dev_A | Lot v2.1 (SDB v2 v1.7) : choix manuel des trains (EXG-28, EXG-29, RG-20), optimisations O-1, O-3, O-4, O-5 (section 8 sexies) |
+| v2.1.1 | 08/12/2026 | Dev_A | Correction ANO-V21-01 (recette Rec_A du lot v2.1) : trains incompatibles marqués dans Mon trajet, avertissement non bloquant à l'enregistrement |

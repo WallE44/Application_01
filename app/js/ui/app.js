@@ -10,7 +10,7 @@ import { renderPrefs } from './screens/prefs.js';
 import { renderAdminAccounts, renderAdminLogs, renderAdminParams } from './screens/admin.js';
 import { startNotificationScheduler } from './notifications.js';
 
-export const APP_VERSION = '2.1.0';
+export const APP_VERSION = '2.1.1';
 
 const ROUTES = {
   '/accueil': { render: renderHome, role: 'user', title: 'Accueil' },

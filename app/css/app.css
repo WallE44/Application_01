@@ -179,3 +179,4 @@ li.train.bad .train-times { text-decoration: line-through; }
 .station-label { font-size: 0.85rem; color: var(--muted); margin-top: 4px; }
 #key-result.ok { color: var(--ok); font-weight: 700; }
 #key-result.bad { color: var(--bad); font-weight: 700; }
+.warn-text { color: var(--warn); margin: 0.25rem 0 0; }
