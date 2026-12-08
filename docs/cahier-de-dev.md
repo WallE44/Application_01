@@ -1,4 +1,4 @@
-# Application_01 · Cahier de développement v2.0.6
+# Application_01 · Cahier de développement v2.0.7
 
 Rédigé par Dev_A le 06/12/2026, d'après l'EDB v2 v1.0 et la SDB v2 v1.0 validées par user_01 le 06/12/2026 (contenu des EDB v2 v0.3 et SDB v2 v0.2). Ce cahier trace chaque exigence nouvelle ou modifiée de la SDB v2 jusqu'à sa preuve. Il est soumis à la validation de user_01 avant la recette (Rec_A). Le cahier de la v1 (v1.0.1) reste dans [cahier-de-dev-v1.md](cahier-de-dev-v1.md) : les exigences reprises sans changement y sont tracées, et leurs tests passent toujours (non-régression).
 
@@ -10,8 +10,8 @@ Rédigé par Dev_A le 06/12/2026, d'après l'EDB v2 v1.0 et la SDB v2 v1.0 valid
 | Exigences modifiées EXG-08, EXG-11, EXG-12, EXG-14, EXG-15, EXG-16 | 6 validées en simulation |
 | Règles de gestion RG-01, RG-02, RG-05, RG-06, RG-09 (modifiées) et RG-10 à RG-17 (nouvelles) | 13 validées |
 | Exigences non fonctionnelles modifiées ENF-02 à ENF-11 | 8 validées en simulation, ENF-04 et ENF-11 à confirmer sur le téléphone |
-| Tests unitaires | 101 / 101 réussis (62 de la v1 + 39 de la v2) |
-| Recette v2 (Rec_A, PR 6) | 14 / 14 réussis après corrections, plus aucun constat ANO-V2 (section 8 quinquies) |
+| Tests unitaires | 102 / 102 réussis (62 de la v1 + 40 de la v2) |
+| Recette v2 (Rec_A, PR 6) | 15 / 15 réussis après corrections, plus aucun constat ANO-V2 (section 8 quinquies) |
 | Couverture des règles de calcul (geo, rules, forecast, settings, weather, **stations, trains, gtfsrt, opendata**) et du script `scripts/horaires-sncf.mjs` | 100 % des lignes, branches et fonctions (seuil bloquant) |
 | Tests fonctionnels (Chromium, écran S21 Ultra 384 × 854, fuseau Europe/Paris) | 27 / 27 réussis (20 de la v1 + 7 de la v2) |
 | Tests de recette v1 (non-régression) | 21 / 21 réussis |
@@ -191,7 +191,13 @@ Tests sur les vraies données ouvertes (`npm run test:opendata`, Internet requis
 | ANO-V2-05 (mineure) : « API SNCF injoignable » affiché en open data | Le texte « API SNCF » n'est utilisé qu'avec le fournisseur API SNCF ; en open data, le message dit quel fichier ou flux manque | F « Open data sans clé » (hors réseau) |
 | ANO-V2-07 (doc) | ENF-03 et titre de la section 9 corrigés | Ce cahier |
 
-ANO-V2-06 (volume du flux temps réel, ≈ 0,8 Mo par actualisation) attend l'arbitrage de user_01 : non traité.
+ANO-V2-06 (volume du flux temps réel, ≈ 0,8 Mo par actualisation) : user_01 a répondu « oui » le 08/12 à P-V2-1 (limiter le téléchargement). Règle appliquée, à valider par user_01 :
+
+| N° | Sujet | Interprétation |
+| --- | --- | --- |
+| I-16 | Quand le flux temps réel est téléchargé | **Aujourd'hui** : seulement de 3 h avant le départ théorique d'un train affiché jusqu'à 1 h après son arrivée théorique ; en dehors, horaires théoriques (« horaire théorique »), sans message d'erreur. **Demain** : à l'ouverture de l'onglet « Demain » (choix de user_01), pour voir les suppressions déjà annoncées (grève, travaux). Au plus un téléchargement toutes les 2 min (RG-16). Pour un trajet 08:00 / 17:30, cela fait environ 2 plages de 4 à 5 h par jour au lieu de toute la journée. |
+
+Preuve : U « P-V2-1 / I-16 » (`v2-opendata.test.mjs`) ; recette REC-V2-F02 (suppression annoncée la veille) toujours réussie.
 
 ## 9. Vérifications à faire sur le Samsung S21 Ultra (recette, sans clé ; avec la clé quand elle sera disponible)
 
@@ -230,3 +236,4 @@ TZ=Europe/Paris node scripts/horaires-sncf.mjs   # horaires sans clé (Internet 
 | v2.0.4 | 08/12/2026 | Dev_A | Repli sans clé (open data SNCF) sur décision de user_01 : horaires préparés chaque nuit + flux temps réel ; interprétations I-13 à I-15 (section 8 quater) |
 | v2.0.5 | 08/12/2026 | Dev_A | Interprétations I-13 à I-15 validées par user_01 |
 | v2.0.6 | 08/12/2026 | Dev_A | Corrections de la recette v2 : ANO-V2-01 à 05 et 07 (section 8 quinquies) |
+| v2.0.7 | 08/12/2026 | Dev_A | ANO-V2-06 : téléchargement du flux temps réel limité (P-V2-1 « oui » de user_01), interprétation I-16 |

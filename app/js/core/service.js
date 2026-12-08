@@ -105,7 +105,12 @@ export async function getTrainReport({ store, logger, userId, refresh = true, fe
   let shared = null;
   const loadOpenData = () =>
     (shared ??= fetchOpenDataTrains({
-      dirs: { morning: { fromUic: from.uic, toUic: to.uic }, evening: { fromUic: to.uic, toUic: from.uic } },
+      dirs: Object.fromEntries(
+        Object.entries(dirs).map(([dir, d]) => {
+          const pick = (trains) => Object.values(d.select(trains, d.limit)).filter(Boolean);
+          return [dir, { fromUic: d.from.uic, toUic: d.to.uic, pick }];
+        }),
+      ),
       day,
       isToday: dayOffset === 0,
       fetchImpl,
