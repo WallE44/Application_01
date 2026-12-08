@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { decodeFeed, GTFS_RT_URL, GtfsRtError, STOP_SKIPPED, TRIP_CANCELED, TRIP_DELETED } from '../../app/js/core/gtfsrt.js';
-import { applyRealtime, dayKeyOf, fetchOpenDataTrains, fetchRealtime, fetchTimetable, hasRelation, relationKey, RT_MAX_AGE_MS, timetableTrains, TIMETABLE_URL } from '../../app/js/core/opendata.js';
+import { realtimeNeeded, RT_LEAD_MS, RT_TAIL_MS, applyRealtime, dayKeyOf, fetchOpenDataTrains, fetchRealtime, fetchTimetable, hasRelation, relationKey, RT_MAX_AGE_MS, timetableTrains, TIMETABLE_URL } from '../../app/js/core/opendata.js';
 import { selectEvening, selectMorning, trainState } from '../../app/js/core/trains.js';
 import { encodeFeed, unix } from '../helpers/fake-gtfsrt.mjs';
 import { timetableJson, tripIdOf } from '../helpers/fake-sncf.mjs';
@@ -117,6 +117,35 @@ const res = (body, { ok = true, status = 200, bad = false } = {}) => ({
   },
 });
 
+const AT_7 = new Date(2026, 11, 7, 7, 0).getTime();
+
+test('P-V2-1 / I-16 : flux temps réel seulement aujourd’hui, de 3 h avant le départ à 1 h après l’arrivée d’un train affiché', async () => {
+  const t = { depBase: AT_7 + 3600e3, arrBase: AT_7 + 2 * 3600e3 };
+  assert.equal(realtimeNeeded([t], t.depBase - RT_LEAD_MS), true);
+  assert.equal(realtimeNeeded([t], t.depBase - RT_LEAD_MS - 1), false);
+  assert.equal(realtimeNeeded([t], t.arrBase + RT_TAIL_MS), true);
+  assert.equal(realtimeNeeded([t], t.arrBase + RT_TAIL_MS + 1), false);
+  assert.equal(realtimeNeeded([], AT_7), false);
+  const feedBuf = encodeFeed([{ tripId: tripIdOf('858107', MON), startDate: '20261207', updates: [{ stopId: stop(NA), arrival: { delay: 120 } }] }]);
+  let rt = 0;
+  const fetchImpl = async (url) => (url === TIMETABLE_URL ? res(TT) : (rt++, res(feedBuf)));
+  const first = (list) => list.filter((x) => x.number === '858107'); // train affiché : 07:42 → 08:25
+  const dirs = { morning: { fromUic: SN, toUic: NA, pick: first } };
+  // 04:00 : 3 h 42 avant le départ → pas de téléchargement, horaire théorique sans avertissement
+  const early = await fetchOpenDataTrains({ dirs, day: MON, isToday: true, fetchImpl, now: new Date(2026, 11, 7, 4, 0).getTime() });
+  assert.equal(rt, 0);
+  assert.equal(early.rtError, null);
+  assert.ok(early.morning.every((x) => x.realtime === false));
+  // 05:00 : dans la fenêtre → flux lu
+  const inWin = await fetchOpenDataTrains({ dirs, day: MON, isToday: true, fetchImpl, now: new Date(2026, 11, 7, 5, 0).getTime() });
+  assert.equal(rt, 1);
+  assert.equal(inWin.morning.find((x) => x.number === '858107').arr, new Date(2026, 11, 7, 8, 27).getTime());
+  // Demain (onglet ouvert) : flux lu pour les suppressions annoncées, absent = horaire théorique
+  const tomorrow = await fetchOpenDataTrains({ dirs, day: MON, isToday: false, fetchImpl, now: new Date(2026, 11, 6, 20, 0).getTime() });
+  assert.equal(rt, 2);
+  assert.ok(tomorrow.morning.filter((x) => x.number !== '858107').every((x) => x.realtime === false));
+});
+
 test('Téléchargements open data : horaires et flux, erreurs claires', async () => {
   const calls = [];
   const feedBuf = encodeFeed([{ tripId: tripIdOf('858107', MON), startDate: '20261207', updates: [{ stopId: stop(NA), arrival: { delay: 120 } }] }]);
@@ -129,19 +158,19 @@ test('Téléchargements open data : horaires et flux, erreurs claires', async ()
   const f = await fetchRealtime([tripIdOf('858107', MON)], { fetchImpl });
   assert.equal(f.updates.size, 1);
   assert.equal(calls[1].url, GTFS_RT_URL, 'aucun paramètre envoyé (ENF-09)');
-  const both = await fetchOpenDataTrains({ dirs: { morning: { fromUic: SN, toUic: NA }, evening: { fromUic: NA, toUic: SN } }, day: MON, isToday: true, fetchImpl, now: 1796700000 * 1000 });
+  const both = await fetchOpenDataTrains({ dirs: { morning: { fromUic: SN, toUic: NA }, evening: { fromUic: NA, toUic: SN } }, day: MON, isToday: true, fetchImpl, now: AT_7 });
   assert.equal(both.rtError, null);
   assert.equal(both.morning.find((x) => x.number === '858107').arr, t('08:27'));
   assert.equal(both.evening.length, 6);
   // Flux temps réel en panne : horaires théoriques gardés
   const rtDown = async (url) => (url === TIMETABLE_URL ? res(TT) : res(null, { ok: false, status: 503 }));
-  const d = await fetchOpenDataTrains({ dirs: { morning: { fromUic: SN, toUic: NA } }, day: MON, isToday: true, fetchImpl: rtDown });
+  const d = await fetchOpenDataTrains({ dirs: { morning: { fromUic: SN, toUic: NA } }, day: MON, isToday: true, fetchImpl: rtDown, now: AT_7 });
   assert.equal(d.rtError.code, 'http');
   assert.ok(d.morning.every((x) => x.realtime === false));
   // Relation vide : pas d'appel au flux
   const empty = { relations: { [relationKey(SN, NA)]: { '2026-12-07': [] } } };
   let rtCalls = 0;
-  const e = await fetchOpenDataTrains({ dirs: { morning: { fromUic: SN, toUic: NA } }, day: MON, isToday: true, fetchImpl: async (u) => (u === TIMETABLE_URL ? res(empty) : (rtCalls++, res(feedBuf))) });
+  const e = await fetchOpenDataTrains({ dirs: { morning: { fromUic: SN, toUic: NA } }, day: MON, isToday: true, now: AT_7, fetchImpl: async (u) => (u === TIMETABLE_URL ? res(empty) : (rtCalls++, res(feedBuf))) });
   assert.deepEqual(e.morning, []);
   assert.equal(rtCalls, 0);
   // Erreurs
@@ -153,9 +182,9 @@ test('Téléchargements open data : horaires et flux, erreurs claires', async ()
   assert.equal(await code(fetchRealtime([], { fetchImpl: async () => res(null, { bad: true }) })), 'invalid');
   // ANO-V2-01 : flux émis il y a plus de 15 min = traité comme en panne (horaires théoriques + avertissement)
   const feedTs = 1796700000 * 1000;
-  const fresh = await fetchOpenDataTrains({ dirs: { morning: { fromUic: SN, toUic: NA } }, day: MON, isToday: true, fetchImpl, now: feedTs + RT_MAX_AGE_MS });
+  const fresh = await fetchOpenDataTrains({ dirs: { morning: { fromUic: SN, toUic: NA } }, day: TUE, isToday: true, fetchImpl, now: feedTs + RT_MAX_AGE_MS });
   assert.equal(fresh.rtError, null, '15 min tout juste : accepté');
-  const old = await fetchOpenDataTrains({ dirs: { morning: { fromUic: SN, toUic: NA } }, day: MON, isToday: true, fetchImpl, now: feedTs + 3 * 3600e3 });
+  const old = await fetchOpenDataTrains({ dirs: { morning: { fromUic: SN, toUic: NA } }, day: TUE, isToday: true, fetchImpl, now: feedTs + 3 * 3600e3 });
   assert.equal(old.rtError.code, 'stale');
   const hh = new Date(feedTs);
   assert.equal(old.rtError.message, `flux du ${String(hh.getHours()).padStart(2, '0')}:${String(hh.getMinutes()).padStart(2, '0')}, trop ancien`);

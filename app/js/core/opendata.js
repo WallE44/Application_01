@@ -11,6 +11,15 @@ export const TIMETABLE_URL = 'data/horaires-sncf.json';
 export const relationKey = (fromUic, toUic) => `${fromUic}>${toUic}`;
 /** ANO-V2-01 : un flux temps réel émis il y a plus de 15 min est traité comme en panne. */
 export const RT_MAX_AGE_MS = 15 * 60e3;
+/**
+ * ANO-V2-06 / P-V2-1 (user_01, 08/12) : pour aujourd'hui, le flux temps réel (≈ 0,8 Mo) n'est téléchargé que
+ * de 3 h avant le départ d'un train affiché jusqu'à 1 h après son arrivée théorique. Pour demain (onglet ouvert
+ * par user_01), il est lu pour voir les suppressions déjà annoncées (grève) (I-16).
+ */
+export const RT_LEAD_MS = 3 * 3600e3;
+export const RT_TAIL_MS = 3600e3;
+export const realtimeNeeded = (shown, now) => shown.some((t) => now >= t.depBase - RT_LEAD_MS && now <= t.arrBase + RT_TAIL_MS);
+
 /** ANO-V2-02 : fichier des horaires préparé il y a plus de 2 jours = tâche de nuit à vérifier. */
 export const TIMETABLE_MAX_AGE_MS = 2 * 86400e3;
 
@@ -137,9 +146,12 @@ export async function fetchOpenDataTrains({ dirs, day, isToday, fetchImpl = fetc
   const base = {};
   for (const [dir, d] of Object.entries(dirs)) base[dir] = timetableTrains(tt, d.fromUic, d.toUic, day);
   const ids = Object.values(base).flat().map((t) => t.tripId);
+  // Trains qui seront affichés (sélection RG-12/RG-13 sur l'horaire théorique), sinon tous
+  const shown = Object.entries(dirs).flatMap(([dir, d]) => (d.pick ? d.pick(base[dir]) : base[dir]));
+  const wanted = isToday ? realtimeNeeded(shown, now) : true;
   let feed = null;
   let rtError = null;
-  if (ids.length) {
+  if (ids.length && wanted) {
     try {
       feed = await fetchRealtime(ids, { fetchImpl });
     } catch (e) {
@@ -151,6 +163,6 @@ export async function fetchOpenDataTrains({ dirs, day, isToday, fetchImpl = fetc
     }
   }
   const out = { rtError };
-  for (const dir of Object.keys(base)) out[dir] = applyRealtime(base[dir], feed, { published: isToday && !rtError });
+  for (const dir of Object.keys(base)) out[dir] = applyRealtime(base[dir], feed, { published: isToday && wanted && !rtError });
   return out;
 }
