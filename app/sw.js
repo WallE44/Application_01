@@ -5,26 +5,24 @@ import { idbStore } from './js/core/store.js';
 
 // ANO-03 : le workflow de publication remplace cette valeur par « version-commit » à chaque déploiement,
 // ce qui installe un nouveau cache et livre la nouvelle version sur le téléphone.
-const VERSION = 'v2.0.0';
+const VERSION = 'v2.1.1';
 const CACHE = `pluie-trajet-${VERSION}`;
 const SHELL = [
   './',
-  'index.html',
-  'manifest.webmanifest',
   'css/app.css',
   'icons/icon-192.png',
   'icons/icon-512.png',
   'icons/icon-maskable-512.png',
-  'js/theme-init.js',
+  'index.html',
   'js/core/address.js',
   'js/core/auth.js',
   'js/core/crypto.js',
   'js/core/forecast.js',
-  'js/core/gtfsrt.js',
-  'js/core/opendata.js',
   'js/core/geo.js',
+  'js/core/gtfsrt.js',
   'js/core/logs.js',
   'js/core/notifier.js',
+  'js/core/opendata.js',
   'js/core/rules.js',
   'js/core/service.js',
   'js/core/settings.js',
@@ -32,6 +30,7 @@ const SHELL = [
   'js/core/store.js',
   'js/core/trains.js',
   'js/core/weather.js',
+  'js/theme-init.js',
   'js/ui/app.js',
   'js/ui/dom.js',
   'js/ui/notifications.js',
@@ -39,14 +38,16 @@ const SHELL = [
   'js/ui/screens/auth.js',
   'js/ui/screens/home.js',
   'js/ui/screens/prefs.js',
+  'js/ui/screens/trip-train.js',
   'js/ui/screens/trip.js',
+  'manifest.webmanifest',
+  'vendor/leaflet/images/layers-2x.png',
+  'vendor/leaflet/images/layers.png',
+  'vendor/leaflet/images/marker-icon-2x.png',
+  'vendor/leaflet/images/marker-icon.png',
+  'vendor/leaflet/images/marker-shadow.png',
   'vendor/leaflet/leaflet.css',
   'vendor/leaflet/leaflet.js',
-  'vendor/leaflet/images/marker-icon.png',
-  'vendor/leaflet/images/marker-icon-2x.png',
-  'vendor/leaflet/images/marker-shadow.png',
-  'vendor/leaflet/images/layers.png',
-  'vendor/leaflet/images/layers-2x.png',
 ];
 
 self.addEventListener('install', (event) => {

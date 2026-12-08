@@ -293,3 +293,80 @@ test('Open data sans clé (par défaut) : horaires préparés + retards du flux 
     assert.match(await page.textContent('#train-morning'), /Retards indisponibles \(Flux temps réel SNCF injoignable/);
     assert.doesNotMatch(await page.textContent('#train-morning'), /API SNCF/);
   }));
+
+test('EXG-28 / EXG-29 / RG-20 choix manuel des trains : liste, secours, sinon automatique + message', () =>
+  withEnv(async (env) => {
+    const { page, base } = env;
+    await setupAdmin(page, base);
+    await fullTrip(page); // matin 08:00, soir 17:30
+    await page.waitForURL(/#\/accueil$/); // retour automatique (aucun train choisi)
+    await page.goto(base + '#/trajet');
+    await page.waitForSelector('#pick-morning option[value="07:15"]', { state: 'attached' });
+    const opts = await page.$$eval('#pick-morning option', (els) => els.map((e) => e.textContent));
+    assert.equal(opts[0], 'Choix automatique (selon mes horaires et la marge)');
+    // ANO-V21-01 : trains incompatibles avec la limite marqués (matin 08:00 − 5 = 07:55 ; soir 17:30 + trajet + 5)
+    assert.ok(opts.includes('07:15 → 07:58 · TER 858105 · ⚠ arrive après 07:55'), opts.join(' | '));
+    assert.ok(opts.includes('06:45 → 07:28 · TER 858103'));
+    const optText = (sel, v) => page.$eval(`${sel} option[value="${v}"]`, (o) => o.textContent);
+    assert.match(await optText('#pick-evening', '17:05'), /· ⚠ part avant 17:5\d$/);
+    await page.selectOption('#pick-morning', '07:15');
+    await page.selectOption('#pick-evening', '17:05');
+    assert.equal(await page.textContent('#pick-morning-warn'), '⚠ Ce train arrive après 07:55 : correspondance compromise.');
+    assert.ok(await page.isVisible('#pick-evening-warn'));
+    await shot(page, 'v2-07-mon-trajet-trains-choisis');
+    // La limite suit les horaires, la marge et le mode saisis sur le même écran
+    await page.selectOption('#morning-m', '10'); // 08:10 → limite 08:05
+    assert.doesNotMatch(await optText('#pick-morning', '07:15'), /⚠/);
+    assert.ok(await page.isHidden('#pick-morning-warn'));
+    await page.fill('#train-margin', '20'); // 08:10 − 20 = 07:50
+    assert.match(await optText('#pick-morning', '07:15'), /⚠ arrive après 07:50$/);
+    await page.fill('#train-margin', '5');
+    await page.selectOption('#morning-m', '00');
+    await page.selectOption('#evening-h', '16');
+    assert.doesNotMatch(await optText('#pick-evening', '17:05'), /⚠/);
+    await page.check('#mode-walk'); // trajet B → A plus long : la limite du soir recule
+    assert.match(await optText('#pick-evening', '17:05'), /⚠ part avant/);
+    await page.check('#mode-bike');
+    await page.selectOption('#evening-h', '17');
+    assert.equal(await page.inputValue('#pick-morning'), '07:15', 'le choix est gardé quand la liste est recalculée');
+    await page.$eval('#save-trip', (b) => b.click());
+    await page.waitForSelector('text=Trajet enregistré.');
+    // Avertissement sans blocage : enregistré, on reste sur l'écran
+    const warns = await page.$$eval('#trip-msg .alert.warn', (els) => els.map((e) => e.textContent));
+    assert.equal(warns.length, 2);
+    assert.match(warns[0], /Votre train du matin de 07:15 arrive après 07:55/);
+    assert.match(warns[1], /Votre train du soir de 17:05 part avant 17:5\d/);
+    await page.waitForTimeout(900);
+    assert.match(page.url(), /#\/trajet$/);
+    const db = await dumpDb(page);
+    const trip = Object.entries(db).find(([k]) => k.startsWith('trip:'))[1];
+    assert.equal(trip.train.morningPick, '07:15');
+    assert.equal(trip.train.eveningPick, '17:05');
+    await page.goto(base + '#/accueil');
+    await homeReady(page);
+    const morning = await page.$$eval('#train-morning li.train', (els) => els.map((e) => e.textContent));
+    assert.match(morning[0], /07:15 → 07:58/);
+    assert.match(morning[1], /07:42 → 08:25.*secours/);
+    assert.match(await page.textContent('#train-morning-pick'), /Votre train choisi \(départ vers 07:15\)/);
+    const evening = await page.$$eval('#train-evening li.train', (els) => els.map((e) => [e.dataset.compromised ?? '', e.textContent]));
+    assert.match(evening[0][1], /17:05 → 17:48/);
+    assert.equal(evening[0][0], '1', 'RG-20 : train du soir choisi parti avant la limite (≈ 17:57)');
+    assert.match(evening[1][1], /secours/);
+    await shot(page, 'v2-08-accueil-trains-choisis');
+    // Ce jour-là, plus de train à 15 min près de 07:15 : choix automatique + message
+    const day = env.timetable.relations['87481705>87481002']['2026-12-07'];
+    day.splice(day.findIndex((t) => t.number === '858105'), 1);
+    await setClock(env, new Date(MONDAY_0700.getTime() + 3 * 60e3));
+    await refreshAndWait(page);
+    assert.match(await page.textContent('#train-morning-pick'), /Aucun train proche de 07:15 ce jour : choix automatique/);
+    assert.match(await page.textContent('#train-morning li.train'), /06:45 → 07:28/, 'RG-12 : arrivée au plus tard à 07:55');
+    // « Choix automatique » annule le choix
+    await page.goto(base + '#/trajet');
+    await page.waitForSelector('#pick-morning-auto');
+    await page.click('#pick-morning-auto');
+    assert.equal(await page.inputValue('#pick-morning'), '');
+    await page.$eval('#save-trip', (b) => b.click());
+    await page.waitForSelector('text=Trajet enregistré.');
+    const db2 = await dumpDb(page);
+    assert.equal(Object.entries(db2).find(([k]) => k.startsWith('trip:'))[1].train.morningPick, null);
+  }));

@@ -11,6 +11,7 @@ export const MODES = Object.freeze({
 export const MANUAL_SPEED_MIN = 1;
 export const MANUAL_SPEED_MAX = 40;
 export const STALE_AFTER_MS = 3 * 60 * 60 * 1000; // RG-07 : 3 h
+export const WEATHER_MIN_INTERVAL_MS = 15 * 60 * 1000; // RG-07 (O-1) : prévision de moins de 15 min réutilisée
 export const MAX_WAYPOINTS = 5; // EXG-24
 export const MARGIN_DEFAULT = 5; // EXG-19
 export const MARGIN_MIN = 0;
@@ -64,6 +65,10 @@ export function validateTrip(trip) {
     if (isStation(t.from) && isStation(t.to) && t.from.uic === t.to.uic) errors.push('Train : la gare d’arrivée doit être différente de la gare de départ');
     if (!Number.isInteger(t.marginMin) || t.marginMin < MARGIN_MIN || t.marginMin > MARGIN_MAX) {
       errors.push(`Marge de correspondance : nombre entier de minutes entre ${MARGIN_MIN} et ${MARGIN_MAX}`);
+    }
+    // EXG-28 (08/12) : train choisi = heure de départ HH:MM, facultative (null = choix automatique)
+    for (const [k, label] of [['morningPick', 'du matin'], ['eveningPick', 'du soir']]) {
+      if (t[k] != null && !TIME_RE.test(String(t[k]))) errors.push(`Train ${label} choisi : heure invalide (HH:MM)`);
     }
   }
   return { ok: errors.length === 0, errors };

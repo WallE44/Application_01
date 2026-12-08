@@ -1,7 +1,7 @@
 // Orchestration partagée entre l'interface et le service worker :
 // rafraîchissement météo, cache hors-ligne (EXG-12, RG-07) et calcul du verdict.
 import { computeDay, tripMetrics, tripPoints } from './forecast.js';
-import { addDays, hourKey, isStale, isWorkingDay } from './rules.js';
+import { addDays, hourKey, isStale, isWorkingDay, WEATHER_MIN_INTERVAL_MS } from './rules.js';
 import { withDefaults } from './settings.js';
 import { KEYS } from './store.js';
 import { fetchForecast } from './weather.js';
@@ -13,6 +13,7 @@ import {
   morningLimit,
   selectEvening,
   selectMorning,
+  selectPicked,
   TRAIN_MIN_INTERVAL_MS,
   TRAIN_STALE_AFTER_MS,
   trainNotificationLine,
@@ -43,7 +44,9 @@ export async function getDayReport({ store, logger, userId, refresh = true, fetc
   if (cache && cache.sig !== sig) cache = null;
   let error = null;
 
-  if (refresh) {
+  // O-1 : une prévision de moins de 15 min est réutilisée (Aujourd'hui, Demain, Actualiser, notification)
+  const fresh = cache && now >= cache.fetchedAt && now - cache.fetchedAt < WEATHER_MIN_INTERVAL_MS;
+  if (refresh && !fresh) {
     try {
       const { data } = await fetchForecast(tripPoints(trip), fetchImpl ? { fetchImpl } : undefined);
       cache = { sig, fetchedAt: now, weather: data };
@@ -94,9 +97,18 @@ export async function getTrainReport({ store, logger, userId, refresh = true, fe
   const today = hourKey(new Date(now)).slice(0, 10);
   const { from, to } = trip.train;
   const dirs = {
-    morning: { from, to, limit: morningLimit(day, trip), select: selectMorning },
-    evening: { from: to, to: from, limit: eveningLimit(day, trip, durationMin), select: selectEvening },
+    morning: { from, to, limit: morningLimit(day, trip), auto: selectMorning, pick: openData ? (trip.train.morningPick ?? null) : null },
+    evening: { from: to, to: from, limit: eveningLimit(day, trip, durationMin), auto: selectEvening, pick: openData ? (trip.train.eveningPick ?? null) : null },
   };
+  // RG-20 : train choisi (heure de départ à 15 min près), sinon sélection automatique RG-12 / RG-13.
+  // O-5 : fournisseur API SNCF gelé, sans choix manuel.
+  for (const d of Object.values(dirs)) {
+    d.select = (trains, limit) => {
+      const picked = d.pick ? selectPicked(trains, d.pick, day) : null;
+      if (picked) return { ...picked, picked: true };
+      return { ...d.auto(trains, limit), picked: false, pickMissing: !!d.pick };
+    };
+  }
   const cache = (await store.get(KEYS.trains(userId))) || {};
   for (const k of Object.keys(cache)) if (k.slice(0, 10) < today) delete cache[k]; // jours passés
   let dirty = false;
@@ -107,7 +119,7 @@ export async function getTrainReport({ store, logger, userId, refresh = true, fe
     (shared ??= fetchOpenDataTrains({
       dirs: Object.fromEntries(
         Object.entries(dirs).map(([dir, d]) => {
-          const pick = (trains) => Object.values(d.select(trains, d.limit)).filter(Boolean);
+          const pick = (trains) => { const r = d.select(trains, d.limit); return [r.first, r.second].filter(Boolean); };
           return [dir, { fromUic: d.from.uic, toUic: d.to.uic, pick }];
         }),
       ),
@@ -122,7 +134,7 @@ export async function getTrainReport({ store, logger, userId, refresh = true, fe
   await Promise.all(
     Object.entries(dirs).map(async ([dir, d]) => {
       const cacheKey = `${dayKey}|${dir}`;
-      const sig = `${settings.trainProvider}:${d.from.uic}>${d.to.uic}@${d.limit}`;
+      const sig = `${settings.trainProvider}:${d.from.uic}>${d.to.uic}@${d.limit}#${d.pick ?? 'auto'}`;
       let entry = cache[cacheKey]?.sig === sig ? cache[cacheKey] : null;
       let error = null;
       let errorCode = null;
@@ -152,10 +164,13 @@ export async function getTrainReport({ store, logger, userId, refresh = true, fe
       const res = { from: d.from, to: d.to, limit: d.limit, error, errorCode, rtWarning: entry?.rtWarning ?? null, fetchedAt: entry?.fetchedAt ?? null, stale: false, trains: [] };
       if (entry) {
         res.stale = now - entry.fetchedAt > TRAIN_STALE_AFTER_MS;
-        const { first, second } = d.select(entry.trains, d.limit);
+        const { first, second, picked, pickMissing } = d.select(entry.trains, d.limit);
         res.firstMissing = !first;
+        res.picked = picked;
+        res.pick = d.pick;
+        res.pickMissing = pickMissing;
         res.trains = [first, second]
-          .map((train, rank) => (train ? { train, rank, state: trainState(train, { kind: dir, rank, limit: d.limit }) } : null))
+          .map((train, rank) => (train ? { train, rank, state: trainState(train, { kind: dir, rank, limit: d.limit, picked }) } : null))
           .filter(Boolean);
       }
       out[dir] = res;

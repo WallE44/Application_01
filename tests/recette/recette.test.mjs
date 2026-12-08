@@ -238,13 +238,12 @@ test('REC-F08 Accueil hors-ligne avec une prévision de la veille : la date appa
   }
 });
 
-test('REC-F09 Le soir après le retour, l’accueil affiche encore le verdict du jour écoulé (constat ANO-09)', () =>
+test('REC-F09 Vendredi 21:00 : verdict du jour ; pas d’onglet « Demain » car le samedi n’est pas travaillé (RG-15 v2, ANO-09 close)', () =>
   withEnv(async ({ page, base }) => {
     await setupAdmin(page, base);
     await fillTrip(page);
     await page.waitForSelector('#refresh:not([disabled])');
     const txt = await page.textContent('h2');
-    if (!/demain/i.test(await page.textContent('#view'))) note('ANO-09', 'Aucune vue « demain » : à 21:00 ou le dimanche soir, impossible de préparer ses affaires pour le lendemain.');
     assert.equal(txt, 'Verdict du jour');
   }, new Date(2026, 10, 27, 21, 0)));
 

@@ -11,6 +11,9 @@ import {
   parseNavitiaDateTime,
   selectEvening,
   selectMorning,
+  selectPicked,
+  PICK_TOLERANCE_MIN,
+  pickConflict,
   SNCF_API,
   stopAreaId,
   testKey,
@@ -208,4 +211,45 @@ test('EXG-25 test de la clé', async () => {
   assert.deepEqual(await testKey('', { fetchImpl: fakeSncfFetch() }), { ok: false, message: 'Clé API SNCF non renseignée' });
   assert.deepEqual(await testKey(null, { fetchImpl: fakeSncfFetch() }), { ok: false, message: 'Clé API SNCF non renseignée' });
   assert.equal((await testKey(KEY, { fetchImpl: fakeSncfFetch({ down: true }) })).ok, false);
+});
+
+test('RG-20 train choisi : départ théorique à 15 min près, le plus proche (égalité : le plus tôt), 2e = le suivant', () => {
+  const mk = (dep, n) => ({ number: n, depBase: t(dep), arrBase: t(dep) + 40 * 60e3 });
+  // Exemple de la SDB : choix 07:40, trains 07:31, 07:52 et 08:20 → 07:31 (9 min), secours 07:52
+  const day = [mk('08:20', 'c'), mk('07:52', 'b'), mk('07:31', 'a')];
+  const r = selectPicked(day, '07:40', MON);
+  assert.deepEqual([r.first.number, r.second.number], ['a', 'b']);
+  assert.equal(PICK_TOLERANCE_MIN, 15);
+  // Égalité d'écart : le plus tôt
+  assert.equal(selectPicked([mk('07:50', 'y'), mk('07:30', 'x')], '07:40', MON).first.number, 'x');
+  // 15 min tout juste : retenu ; 16 min : aucun
+  assert.equal(selectPicked([mk('07:55', 'z')], '07:40', MON).first.number, 'z');
+  assert.equal(selectPicked([mk('07:55', 'z')], '07:40', MON).second, null);
+  assert.equal(selectPicked([mk('07:56', 'z')], '07:40', MON), null);
+  assert.equal(selectPicked([], '07:40', MON), null);
+});
+
+test('RG-20 correspondance compromise du train choisi : matin arrivée après la limite, soir départ avant la limite', () => {
+  const tr = (dep, arr, rt = {}) => ({ depBase: t(dep), arrBase: t(arr), dep: rt.dep ?? t(dep), arr: rt.arr ?? t(arr), realtime: rt.realtime ?? true, cancelled: false });
+  // Matin : train choisi arrivant après la limite, même sans retard (horaire théorique)
+  assert.equal(trainState(tr('08:10', '08:58', { realtime: false }), { kind: 'morning', rank: 0, limit: t('08:55'), picked: true }).compromised, true);
+  // Soir : train choisi qui part avant la limite (18:25 < 18:30) ; avec 10 min de retard il part à 18:35 → plus compromis
+  assert.equal(trainState(tr('18:25', '19:05'), { kind: 'evening', rank: 0, limit: t('18:30'), picked: true }).compromised, true);
+  assert.equal(trainState(tr('18:25', '19:05', { dep: t('18:35') }), { kind: 'evening', rank: 0, limit: t('18:30'), picked: true }).compromised, false);
+  // Soir en sélection automatique : jamais « compromise » ; secours jamais non plus
+  assert.equal(trainState(tr('18:25', '19:05'), { kind: 'evening', rank: 0, limit: t('18:30') }).compromised, false);
+  assert.equal(trainState(tr('18:25', '19:05'), { kind: 'evening', rank: 1, limit: t('18:30'), picked: true }).compromised, false);
+});
+
+test('ANO-V21-01 listes de choix : train incompatible avec la limite RG-11 (horaires théoriques)', () => {
+  const tr = (dep, arr) => ({ depBase: t(dep), arrBase: t(arr) });
+  // Matin : limite 08:55 (09:00 − 5) ; arrivée à la limite = compatible
+  assert.equal(pickConflict('morning', tr('08:10', '08:58'), t('08:55')), 'arrive après 08:55');
+  assert.equal(pickConflict('morning', tr('08:10', '08:55'), t('08:55')), null);
+  // Soir : limite 18:30 ; départ à la limite = compatible
+  assert.equal(pickConflict('evening', tr('18:25', '19:05'), t('18:30')), 'part avant 18:30');
+  assert.equal(pickConflict('evening', tr('18:30', '19:10'), t('18:30')), null);
+  // Limite inconnue (A/B absents, vitesse invalide) ou pas de train : pas d'avertissement
+  assert.equal(pickConflict('evening', tr('18:25', '19:05'), null), null);
+  assert.equal(pickConflict('morning', null, t('08:55')), null);
 });

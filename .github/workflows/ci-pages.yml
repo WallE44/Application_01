@@ -21,6 +21,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      - name: Liste hors-ligne du service worker à jour (O-4)
+        run: node scripts/sw-shell.mjs --check
       - name: Tests unitaires (couverture 100 % des règles de calcul)
         run: npm run test:unit
       - name: Navigateur de test
@@ -48,6 +50,8 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
+      - name: Liste hors-ligne du service worker générée (O-4)
+        run: node scripts/sw-shell.mjs
       - name: Version du cache hors-ligne (nouvelle version livrée au téléphone)
         run: |
           sed -i -E "s/^const VERSION = '([^']+)';/const VERSION = '\1-${GITHUB_SHA::7}';/" app/sw.js
