@@ -15,6 +15,7 @@ import {
   WEEKDAYS,
 } from '../../core/rules.js';
 import { loadSettings } from '../../core/service.js';
+import { fetchTimetable, hasRelation } from '../../core/opendata.js';
 import { loadStations, nearestStation, searchStations, toTripStation } from '../../core/stations.js';
 import { KEYS } from '../../core/store.js';
 import { alertBox, fmtNum, h, mount, timeInput } from '../dom.js';
@@ -221,11 +222,30 @@ export async function renderTrip(view, ctx) {
     return stationsP;
   };
   const stationUi = {};
+  // ANO-V2-04 : en open data, prévenir tout de suite si les horaires sans clé ne sont pas préparés pour ces gares.
+  const relationMsg = h('div', { id: 'relation-msg', role: 'status' });
+  let timetableP = null;
+  let relationSeq = 0;
+  async function checkRelation() {
+    const seq = ++relationSeq;
+    const { from, to } = trip.train;
+    if (settings.trainProvider !== 'open-data' || !from || !to) return mount(relationMsg);
+    try {
+      timetableP ??= fetchTimetable();
+      const tt = await timetableP;
+      if (seq !== relationSeq) return;
+      mount(relationMsg, hasRelation(tt, from.uic, to.uic) ? null : alertBox(`Horaires sans clé non préparés entre ${from.name} et ${to.name} : les trains ne s’afficheront pas. Choisissez une autre gare, ou ajoutez ces gares dans data/relations-sncf.json du dépôt (ou utilisez l’API SNCF avec clé).`, 'warn'));
+    } catch {
+      timetableP = null;
+      if (seq === relationSeq) mount(relationMsg); // hors ligne : pas de vérification possible
+    }
+  }
   function setStation(which, st, note = '') {
     trip.train[which] = st ? toTripStation(st) : null;
     if (which === 'to') trip.train.toAuto = !!note;
     stationUi[which].input.value = st ? st.name : '';
     stationUi[which].label.textContent = st ? `✓ ${st.name} (code UIC ${st.uic})${note}` : 'Non renseignée';
+    checkRelation();
   }
   /** EXG-18 / RG-10 : gare d'arrivée proposée = la plus proche de A, tant que user_01 n'en a pas choisi une autre. */
   async function proposeArrival(force = false) {
@@ -292,6 +312,7 @@ export async function renderTrip(view, ctx) {
     { id: 'train-fields', hidden: !trip.train.enabled },
     stationBlock('from', 'Gare de départ'),
     stationBlock('to', 'Gare d’arrivée (la plus proche de A est proposée)'),
+    relationMsg,
     h('div', { class: 'actions' }, nearestBtn),
     h('label', { for: 'train-margin' }, `Marge de correspondance entre le train et le départ de A (minutes, ${MARGIN_MIN} à ${MARGIN_MAX})`),
     trainMargin,

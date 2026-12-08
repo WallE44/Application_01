@@ -9,6 +9,17 @@ import { TrainError } from './trains.js';
 export const TIMETABLE_URL = 'data/horaires-sncf.json';
 
 export const relationKey = (fromUic, toUic) => `${fromUic}>${toUic}`;
+/** ANO-V2-01 : un flux temps réel émis il y a plus de 15 min est traité comme en panne. */
+export const RT_MAX_AGE_MS = 15 * 60e3;
+/** ANO-V2-02 : fichier des horaires préparé il y a plus de 2 jours = tâche de nuit à vérifier. */
+export const TIMETABLE_MAX_AGE_MS = 2 * 86400e3;
+
+/** ANO-V2-04 : les 2 sens de la relation sont-ils préparés dans le fichier des horaires ? */
+export const hasRelation = (tt, fromUic, toUic) => !!(tt?.relations?.[relationKey(fromUic, toUic)] && tt.relations[relationKey(toUic, fromUic)]);
+const hhmm = (ms) => {
+  const d = new Date(ms);
+  return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+};
 
 const pad = (n) => String(n).padStart(2, '0');
 /** Date locale → « YYYY-MM-DD ». */
@@ -121,7 +132,7 @@ export async function fetchRealtime(tripIds, { fetchImpl = fetch, timeoutMs = 15
  * `dirs` : { morning: { fromUic, toUic }, evening: {…} } → { morning: trains, evening: trains }
  * Le temps réel est facultatif : s'il échoue, les trains restent en horaire théorique (rtError).
  */
-export async function fetchOpenDataTrains({ dirs, day, isToday, fetchImpl = fetch }) {
+export async function fetchOpenDataTrains({ dirs, day, isToday, fetchImpl = fetch, now = Date.now() }) {
   const tt = await fetchTimetable({ fetchImpl });
   const base = {};
   for (const [dir, d] of Object.entries(dirs)) base[dir] = timetableTrains(tt, d.fromUic, d.toUic, day);
@@ -133,6 +144,10 @@ export async function fetchOpenDataTrains({ dirs, day, isToday, fetchImpl = fetc
       feed = await fetchRealtime(ids, { fetchImpl });
     } catch (e) {
       rtError = e;
+    }
+    if (feed && now - feed.timestamp > RT_MAX_AGE_MS) {
+      rtError = new TrainError('stale', `flux du ${hhmm(feed.timestamp)}, trop ancien`);
+      feed = null;
     }
   }
   const out = { rtError };

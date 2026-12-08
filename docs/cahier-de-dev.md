@@ -1,4 +1,4 @@
-# Application_01 · Cahier de développement v2.0.5
+# Application_01 · Cahier de développement v2.0.6
 
 Rédigé par Dev_A le 06/12/2026, d'après l'EDB v2 v1.0 et la SDB v2 v1.0 validées par user_01 le 06/12/2026 (contenu des EDB v2 v0.3 et SDB v2 v0.2). Ce cahier trace chaque exigence nouvelle ou modifiée de la SDB v2 jusqu'à sa preuve. Il est soumis à la validation de user_01 avant la recette (Rec_A). Le cahier de la v1 (v1.0.1) reste dans [cahier-de-dev-v1.md](cahier-de-dev-v1.md) : les exigences reprises sans changement y sont tracées, et leurs tests passent toujours (non-régression).
 
@@ -11,6 +11,7 @@ Rédigé par Dev_A le 06/12/2026, d'après l'EDB v2 v1.0 et la SDB v2 v1.0 valid
 | Règles de gestion RG-01, RG-02, RG-05, RG-06, RG-09 (modifiées) et RG-10 à RG-17 (nouvelles) | 13 validées |
 | Exigences non fonctionnelles modifiées ENF-02 à ENF-11 | 8 validées en simulation, ENF-04 et ENF-11 à confirmer sur le téléphone |
 | Tests unitaires | 101 / 101 réussis (62 de la v1 + 39 de la v2) |
+| Recette v2 (Rec_A, PR 6) | 14 / 14 réussis après corrections, plus aucun constat ANO-V2 (section 8 quinquies) |
 | Couverture des règles de calcul (geo, rules, forecast, settings, weather, **stations, trains, gtfsrt, opendata**) et du script `scripts/horaires-sncf.mjs` | 100 % des lignes, branches et fonctions (seuil bloquant) |
 | Tests fonctionnels (Chromium, écran S21 Ultra 384 × 854, fuseau Europe/Paris) | 27 / 27 réussis (20 de la v1 + 7 de la v2) |
 | Tests de recette v1 (non-régression) | 21 / 21 réussis |
@@ -81,7 +82,7 @@ Légende : **U** = test unitaire (`tests/unit/v2-*.test.mjs`), **F** = test fonc
 | ID | Exigence | Preuve | Statut |
 | --- | --- | --- | --- |
 | ENF-02 (v2) | Point clos (option A) | Aucun changement de code ; limite décrite dans le README | Clos (décision user_01 du 06/12) |
-| ENF-03 (v2) | CSP : en plus api.sncf.com et data.sncf.com, rien d'autre | F « EXG-25… CSP limitée aux domaines SNCF » (liste `connect-src` comparée exactement) ; REC-T01 v1 (aucune requête en clair) | Validé |
+| ENF-03 (v2) | CSP : en plus api.sncf.com, data.sncf.com et proxy.transport.data.gouv.fr (flux temps réel ouvert), rien d'autre | F « EXG-25… CSP limitée aux domaines SNCF » (liste `connect-src` comparée exactement) ; REC-T01 v1 (aucune requête en clair) | Validé |
 | ENF-04 (v2) | Accueil < 2 s ; trains < 4 s sans bloquer le verdict | Verdict dessiné avant la fin des appels SNCF ; appels des 2 sens en parallèle | Validé en local, **A en 4G** |
 | ENF-06 (v2) | Erreurs SNCF : message clair | U « ENF-06 / EXG-26 erreurs API SNCF classées » (clé absente, 401/403, 429, 5xx, réseau, réponse illisible, délai) ; F « EXG-26 / ENF-06 » ; aucune erreur JavaScript dans les 26 tests | Validé |
 | ENF-08 (v2) | Tests RG-01 à RG-17, couverture 100 %, API simulée | `npm run test:unit` bloquant sous 100 % ; simulateur `tests/helpers/fake-sncf.mjs` au format Navitia ; extrait réel de la liste des gares (`tests/fixtures/gares-extrait.json`, relevé le 06/12) | Validé |
@@ -179,7 +180,20 @@ Tests sur les vraies données ouvertes (`npm run test:opendata`, Internet requis
 
 État au 08/12/2026 (GitHub Actions, PR 5) : **O-01 et O-02 réussis**. Le script lit le vrai fichier en 2,6 s : 27 trains directs Saint-Nazaire → Nantes le 08/12 et 29 le 14/12, 9 trains Nantes → Saint-Nazaire entre 16h et 20h le 08/12, exactement la liste relevée à la main dans l'étude du 08/12. Flux temps réel : 1 092 Ko, 1 619 trajets, émis 1 min avant ; 4 des 27 trains du jour y figuraient à 08:51.
 
-## 9. Vérifications à faire sur le Samsung S21 Ultra (recette, avec la clé de user_01)
+## 8 quinquies. Corrections de la recette v2 (Rec_A, 08/12/2026)
+
+| Anomalie | Correction | Preuve |
+| --- | --- | --- |
+| ANO-V2-01 (majeure) : flux temps réel ancien utilisé sans contrôle, trains absents annoncés « à l'heure » | Flux émis il y a plus de 15 min traité comme en panne : horaires théoriques et « Retards indisponibles (flux du HH:MM, trop ancien) » | U « Téléchargements open data » ; recette REC-V2-F04 |
+| ANO-V2-02 (majeure) : GitHub désactive la tâche de nuit d'un dépôt public après 60 jours sans activité | Chaque nuit, le workflow se réactive lui-même (`PUT …/actions/workflows/ci-pages.yml/enable`, permission `actions: write`, méthode « keepalive » courante, effet vérifiable seulement au bout de 60 jours) ; filet de sécurité : Paramètres admin → Trains affiche la date du fichier des horaires et une alerte au-delà de 2 jours | F « EXG-25 » (date affichée) ; recette REC-V2-T01 |
+| ANO-V2-03 (mineure) : le soir après le dernier train, « Aucun train direct trouvé » | « Plus de train direct après HH:MM entre Nantes et Saint-Nazaire » ; le matin, « Pas de train direct entre … pour ce matin » | F « Open data sans clé » ; recette REC-V2-F05 |
+| ANO-V2-04 (mineure) : gare non préparée acceptée sans avertir | En open data, Mon trajet vérifie les 2 sens dans le fichier des horaires dès le choix des gares et avertit (gare à changer, ou à ajouter dans `data/relations-sncf.json`, ou API avec clé) | F « EXG-17 à EXG-19 » (Chantenay) ; recette REC-V2-F06 |
+| ANO-V2-05 (mineure) : « API SNCF injoignable » affiché en open data | Le texte « API SNCF » n'est utilisé qu'avec le fournisseur API SNCF ; en open data, le message dit quel fichier ou flux manque | F « Open data sans clé » (hors réseau) |
+| ANO-V2-07 (doc) | ENF-03 et titre de la section 9 corrigés | Ce cahier |
+
+ANO-V2-06 (volume du flux temps réel, ≈ 0,8 Mo par actualisation) attend l'arbitrage de user_01 : non traité.
+
+## 9. Vérifications à faire sur le Samsung S21 Ultra (recette, sans clé ; avec la clé quand elle sera disponible)
 
 1. Mettre à jour l'application (rouvrir l'app installée) : la v2 s'affiche, trajet et réglages v1 conservés (ENF-11).
 2. Sans clé (fournisseur Open data SNCF par défaut) : trains du matin et du soir affichés, retards cohérents avec SNCF Connect. Avec la clé, quand elle sera disponible : Paramètres admin → Trains, choisir « API SNCF », coller la clé, « Tester la clé » → « Clé valide » en moins de 10 s (EXG-25).
@@ -215,3 +229,4 @@ TZ=Europe/Paris node scripts/horaires-sncf.mjs   # horaires sans clé (Internet 
 | v2.0.2 | 06/12/2026 | Dev_A | Interprétations I-01 à I-12 validées par user_01 ; I-04 modifié : trains directs seulement ; rendus concurrents de l'accueil corrigés |
 | v2.0.4 | 08/12/2026 | Dev_A | Repli sans clé (open data SNCF) sur décision de user_01 : horaires préparés chaque nuit + flux temps réel ; interprétations I-13 à I-15 (section 8 quater) |
 | v2.0.5 | 08/12/2026 | Dev_A | Interprétations I-13 à I-15 validées par user_01 |
+| v2.0.6 | 08/12/2026 | Dev_A | Corrections de la recette v2 : ANO-V2-01 à 05 et 07 (section 8 quinquies) |

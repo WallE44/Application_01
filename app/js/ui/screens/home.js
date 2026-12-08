@@ -77,6 +77,9 @@ const ERROR_TEXT = {
   quota: 'le quota de l’API SNCF est dépassé, réessayez plus tard.',
   network: 'API SNCF injoignable (réseau indisponible ?).',
 };
+/** ANO-V2-05 : textes propres à l'API SNCF (avec clé) ; en open data, le message d'origine est affiché. */
+const API_ONLY = new Set(['network']);
+const errorText = (data, provider) => (API_ONLY.has(data.errorCode) && provider === 'open-data' ? null : ERROR_TEXT[data.errorCode]) ?? data.error;
 
 const STATE_CLASS = { 'on-time': 'ok', late: 'warn', cancelled: 'bad', theoretical: 'neutral' };
 
@@ -102,7 +105,7 @@ function trainItem({ train, state, rank }, dir) {
   );
 }
 
-function trainBlock(dir, data, { title, trip }) {
+function trainBlock(dir, data, { title, trip, provider }) {
   const id = `train-${dir}`;
   const head = h('h3', {}, title);
   if (!data) return h('section', { class: 'card trains', id, 'aria-busy': 'true' }, head, h('p', { class: 'muted small' }, 'Recherche des trains…'));
@@ -114,14 +117,16 @@ function trainBlock(dir, data, { title, trip }) {
     parts.push(h('p', { class: 'muted small', id: `${id}-limit` }, `Départ de la gare à partir de ${fmtTime(data.limit)} (départ de B à ${trip.evening}, trajet et marge ${trip.train.marginMin} min compris)`));
   }
   if (data.error && !data.fetchedAt) {
-    parts.push(alertBox(`Trains indisponibles : ${ERROR_TEXT[data.errorCode] ?? data.error}`, 'warn'));
+    parts.push(alertBox(`Trains indisponibles : ${errorText(data, provider)}`, 'warn'));
     return h('section', { class: 'card trains', id }, parts);
   }
-  if (data.error) parts.push(alertBox(`Mise à jour impossible (${ERROR_TEXT[data.errorCode] ?? data.error}) : derniers trains connus.`, 'warn'));
+  if (data.error) parts.push(alertBox(`Mise à jour impossible (${errorText(data, provider)}) : derniers trains connus.`, 'warn'));
   if (data.stale) parts.push(h('div', { class: 'alert', role: 'status' }, '⚠ Horaires de plus de 30 min : ils peuvent ne plus être à jour.'));
   if (data.rtWarning) parts.push(alertBox(`Retards indisponibles (${data.rtWarning}) : horaires théoriques affichés.`, 'warn'));
   if (data.trains.length === 0) {
-    parts.push(h('p', { class: 'empty' }, `Aucun train direct trouvé entre ${route.replace(' → ', ' et ')}.`));
+    // ANO-V2-03 : le soir, préciser qu'il n'y a plus de train après l'heure limite
+    const between = route.replace(' → ', ' et ');
+    parts.push(h('p', { class: 'empty' }, dir === 'evening' ? `Plus de train direct après ${fmtTime(data.limit)} entre ${between}.` : `Pas de train direct entre ${between} pour ce matin.`));
   } else {
     if (dir === 'morning' && data.firstMissing) parts.push(h('p', { class: 'small' }, `Aucun train n’arrive avant ${fmtTime(data.limit)}. Train suivant :`));
     parts.push(h('ul', { class: 'list trains-list' }, data.trains.map((t) => trainItem(t, dir))));
@@ -195,7 +200,7 @@ async function draw(view, ctx, { report, trains, offset, views, refreshing, isCu
   const tTitle = (dir) => `Train du ${dir === 'morning' ? 'matin' : 'soir'}`;
   const block = (dir) => {
     if (!trainOn) return null;
-    if (trains?.status === 'ok') return trainBlock(dir, trains[dir], { title: tTitle(dir), trip });
+    if (trains?.status === 'ok') return trainBlock(dir, trains[dir], { title: tTitle(dir), trip, provider: trains.provider });
     if (trains && trains.status !== 'ok') return dir === 'morning' ? trainMessage(trains.status) : null;
     return trainBlock(dir, null, { title: tTitle(dir), trip });
   };

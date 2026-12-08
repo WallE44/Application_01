@@ -130,6 +130,7 @@ export async function installRoutes(env) {
   });
   await ctx.route(env.base + 'data/horaires-sncf.json*', async (route) => {
     env.openDataCalls.push('horaires');
+    if (env.timetableStatus === 0) return route.abort('internetdisconnected');
     if (env.timetableStatus !== 200) return route.fulfill({ status: env.timetableStatus, body: '' });
     await route.fulfill({ json: env.timetable });
   });

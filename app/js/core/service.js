@@ -109,6 +109,7 @@ export async function getTrainReport({ store, logger, userId, refresh = true, fe
       day,
       isToday: dayOffset === 0,
       fetchImpl,
+      now,
     }));
   const SOURCE = openData ? 'Open data SNCF' : 'API SNCF';
 
