@@ -1,6 +1,6 @@
-# Application_01 · Cahier de recette v2.0
+# Application_01 · Cahier de recette v2.1
 
-Version 2.0 du 08/12/2026 · Recetteur : Rec_A · Pilote : manager_A · Demandeur : user_01
+Version 2.1 du 08/12/2026 · Recetteur : Rec_A · Pilote : manager_A · Demandeur : user_01
 
 Le cahier de recette de la v1 (v1.1) reste dans [cahier-de-recette-v1.md](cahier-de-recette-v1.md). Ses 21 cas automatisés sont rejoués à chaque PR (non-régression).
 
@@ -43,7 +43,9 @@ Rejouer la recette : `npm run test:unit`, `npm run test:e2e`, `npm run test:rece
 | Reportés (clé SNCF) | R-01 à R-06 |
 | Tests à faire sur le S21 Ultra | 12 de la v1 (D02 à D13) + 9 de la v2 (V01 à V09) |
 
-**Avis : recette technique, sécurité et fonctionnelle prononcée AVEC RÉSERVES sur l'environnement de dev et sur les vraies données ouvertes SNCF.** Le cœur métier est juste : sur les horaires réels du 08/12, l'app choisit les bons trains (A à 09:00, marge 5 min → 08:10 → 08:48 puis 8912 en secours), le lien entre horaires de la nuit et flux temps réel fonctionne en vrai (6 trains du jour présents dans le flux, même identifiant, 0 écart), aucune donnée personnelle ni clé ne part vers les services trains, et la CSP n'ouvre que les domaines prévus. Deux anomalies majeures sont à corriger avant la mise en service, car elles feraient afficher des informations fausses sans prévenir : un flux temps réel figé est utilisé tel quel (ANO-V2-01, faux « à l'heure »), et la tâche de nuit qui prépare les horaires s'arrêtera d'elle-même au bout de 60 jours sans activité sur le dépôt (ANO-V2-02, trains indisponibles 8 jours plus tard). La validation finale attend les tests sur le S21 Ultra (section 8), donc la fusion et la publication de la PR 5.
+**Mise à jour v2.1 (08/12/2026) : Dev_A a corrigé ANO-V2-01 à 05 et 07 (commit 2a81d87, cahier de dev v2.0.6). Re-recette OK (section 10). Avis : recette technique, sécurité et fonctionnelle PRONONCÉE sur l'environnement de dev et les données ouvertes réelles ; seule ANO-V2-06 (volume du flux) attend l'arbitrage de user_01. La validation finale attend les tests sur le S21 Ultra (section 8), donc la fusion et la publication de la PR 5.**
+
+Avis initial v2.0 : recette technique, sécurité et fonctionnelle prononcée AVEC RÉSERVES sur l'environnement de dev et sur les vraies données ouvertes SNCF.** Le cœur métier est juste : sur les horaires réels du 08/12, l'app choisit les bons trains (A à 09:00, marge 5 min → 08:10 → 08:48 puis 8912 en secours), le lien entre horaires de la nuit et flux temps réel fonctionne en vrai (6 trains du jour présents dans le flux, même identifiant, 0 écart), aucune donnée personnelle ni clé ne part vers les services trains, et la CSP n'ouvre que les domaines prévus. Deux anomalies majeures sont à corriger avant la mise en service, car elles feraient afficher des informations fausses sans prévenir : un flux temps réel figé est utilisé tel quel (ANO-V2-01, faux « à l'heure »), et la tâche de nuit qui prépare les horaires s'arrêtera d'elle-même au bout de 60 jours sans activité sur le dépôt (ANO-V2-02, trains indisponibles 8 jours plus tard). La validation finale attend les tests sur le S21 Ultra (section 8), donc la fusion et la publication de la PR 5.
 
 ## 4. Cas de tests
 
@@ -133,7 +135,7 @@ Gravité : Majeure (à corriger avant mise en service) · Mineure (à corriger, 
 | ID | Question | Recommandation de Rec_A |
 | --- | --- | --- |
 | P-V2-1 | ANO-V2-06 : limiter le téléchargement du flux temps réel pour économiser les données mobiles ? | Oui, si le forfait est limité ; sinon accepter tel quel |
-| P-V2-2 | Fusionner la PR 5 avant ou après correction des 2 anomalies majeures ? Les tests sur le S21 exigent la publication | Corriger d'abord ANO-V2-01 et ANO-V2-02 (petites corrections), puis fusionner et faire les tests du téléphone |
+| P-V2-2 | Fusionner la PR 5 avant ou après correction des 2 anomalies majeures ? Les tests sur le S21 exigent la publication | Sans objet depuis la v2.1 : les 2 majeures sont corrigées. La fusion des PR 5 et 6 reste la décision de user_01 |
 
 ## 7. Tests reportés (clé SNCF)
 
@@ -188,16 +190,31 @@ Préalable : fusion de la PR 5 sur décision de user_01, publication automatique
 | Fichier | Contenu |
 | --- | --- |
 | `tests/recette/recette.test.mjs` | 21 cas v1 (non-régression) |
-| `tests/recette/recette-v2.test.mjs` | 14 cas REC-V2 (simulés, horaires réels du 08/12), lancés par `npm run test:recette` |
+| `tests/recette/recette-v2.test.mjs` | 15 cas REC-V2 (simulés, horaires réels du 08/12), lancés par `npm run test:recette` |
 | `tests/opendata-reel/recette-opendata-reel.test.mjs` | REC-O00 à REC-O04 sur les vraies données ouvertes, lancés par `npm run test:opendata` (CI, non bloquant) |
 | `docs/cahier-de-recette.md` | Ce document ; v1 dans `docs/cahier-de-recette-v1.md` |
 
 Les tests sont dans la PR 6 (branche `claude/project-thread-mr3mri`, à fusionner dans la branche de la PR 5).
 
-## 10. Historique
+## 10. Re-recette des corrections (08/12/2026)
+
+Branche de la PR 5 au commit `2a81d87` fusionnée dans la PR 6 (commit `19f3054`). Les constats de `recette-v2.test.mjs` sont devenus des tests de non-régression (15 cas : un cas REC-V2-F08 ajouté pour ANO-V2-05). Résultats : 101 tests unitaires (couverture 100 %), 27 fonctionnels, 36 de recette (21 v1 + 15 v2), tous OK, plus aucun constat ANO-V2.
+
+| Anomalie | Vérification | Statut |
+| --- | --- | --- |
+| ANO-V2-01 | Flux émis 3 h avant : trains en « horaire théorique » et « Retards indisponibles (flux du 04:00, trop ancien) » ; limite 15 min | Corrigée |
+| ANO-V2-02 | Étape « Keepalive » dans le job de nuit (`PUT …/actions/workflows/ci-pages.yml/enable`, `actions: write`, seulement sur la planification) ; Paramètres admin → Trains : « Horaires sans clé préparés le JJ/MM/AAAA à HH:MM », alerte au-delà de 2 jours (capture v2-01) | Corrigée ; à confirmer en vrai à la première nuit après fusion. Remarque : le keepalive ne s'exécute que si les tests de la nuit passent, mais l'alerte de l'admin couvre ce cas |
+| ANO-V2-03 | Soir après le dernier train : « Plus de train direct après HH:MM entre Nantes et Saint-Nazaire » | Corrigée. Remarque mineure : le matin, « Pas de train direct … pour ce matin » s'affiche aussi dans l'onglet « Demain » (texte à généraliser à l'occasion) |
+| ANO-V2-04 | Mon trajet en open data : avertissement immédiat si les 2 sens de la relation ne sont pas dans le fichier des horaires (`hasRelation`) | Corrigée |
+| ANO-V2-05 | En open data, le message d'erreur d'origine s'affiche, jamais « API SNCF injoignable » | Corrigée |
+| ANO-V2-06 | Volume du flux (≈ 100 Mo/mois) | En attente de l'arbitrage de user_01 (P-V2-1) |
+| ANO-V2-07 | Cahier de dev v2.0.6 mis à jour | Corrigée |
+
+## 11. Historique
 
 | Version | Date | Auteur | Changement |
 | --- | --- | --- | --- |
 | v1.0 | 26/11/2026 | Rec_A | Première recette v1 |
 | v1.1 | 27/11/2026 | Rec_A | Re-recette des corrections v1.0.1 |
 | v2.0 | 08/12/2026 | Rec_A | Recette v2.0.0 (PR 5) sur l'open data SNCF sans clé ; D02 à D13 repris ; R-01 à R-06 reportés |
+| v2.1 | 08/12/2026 | Rec_A | Re-recette des corrections ANO-V2-01 à 05 et 07 (section 10) |
