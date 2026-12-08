@@ -1,4 +1,4 @@
-# Application_01 · Cahier de développement v2.0.7
+# Application_01 · Cahier de développement v2.0.8
 
 Rédigé par Dev_A le 06/12/2026, d'après l'EDB v2 v1.0 et la SDB v2 v1.0 validées par user_01 le 06/12/2026 (contenu des EDB v2 v0.3 et SDB v2 v0.2). Ce cahier trace chaque exigence nouvelle ou modifiée de la SDB v2 jusqu'à sa preuve. Il est soumis à la validation de user_01 avant la recette (Rec_A). Le cahier de la v1 (v1.0.1) reste dans [cahier-de-dev-v1.md](cahier-de-dev-v1.md) : les exigences reprises sans changement y sont tracées, et leurs tests passent toujours (non-régression).
 
@@ -191,7 +191,7 @@ Tests sur les vraies données ouvertes (`npm run test:opendata`, Internet requis
 | ANO-V2-05 (mineure) : « API SNCF injoignable » affiché en open data | Le texte « API SNCF » n'est utilisé qu'avec le fournisseur API SNCF ; en open data, le message dit quel fichier ou flux manque | F « Open data sans clé » (hors réseau) |
 | ANO-V2-07 (doc) | ENF-03 et titre de la section 9 corrigés | Ce cahier |
 
-ANO-V2-06 (volume du flux temps réel, ≈ 0,8 Mo par actualisation) : user_01 a répondu « oui » le 08/12 à P-V2-1 (limiter le téléchargement). Règle appliquée, à valider par user_01 :
+ANO-V2-06 (volume du flux temps réel, ≈ 0,8 Mo par actualisation) : user_01 a répondu « oui » le 08/12 à P-V2-1 (limiter le téléchargement). Règle appliquée, **validée par user_01 le 08/12/2026** (« Valider et publier ») :
 
 | N° | Sujet | Interprétation |
 | --- | --- | --- |
@@ -237,3 +237,4 @@ TZ=Europe/Paris node scripts/horaires-sncf.mjs   # horaires sans clé (Internet 
 | v2.0.5 | 08/12/2026 | Dev_A | Interprétations I-13 à I-15 validées par user_01 |
 | v2.0.6 | 08/12/2026 | Dev_A | Corrections de la recette v2 : ANO-V2-01 à 05 et 07 (section 8 quinquies) |
 | v2.0.7 | 08/12/2026 | Dev_A | ANO-V2-06 : téléchargement du flux temps réel limité (P-V2-1 « oui » de user_01), interprétation I-16 |
+| v2.0.8 | 08/12/2026 | Dev_A | I-16 validée par user_01 ; v2 publiée (PR 5 fusionnée, commit e011be7) |
