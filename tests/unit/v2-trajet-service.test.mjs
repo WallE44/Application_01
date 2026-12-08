@@ -190,6 +190,39 @@ test('EXG-22 retard et suppression en temps réel', async () => {
   assert.equal(r.evening.trains[0].state.code, 'cancelled');
 });
 
+test('EXG-28 / EXG-29 / RG-20 trains choisis (sans clé) : reconnus par l’heure, secours, sinon automatique + message ; API gelée (O-5)', async () => {
+  const { encodeFeed } = await import('../helpers/fake-gtfsrt.mjs');
+  const { timetableJson } = await import('../helpers/fake-sncf.mjs');
+  const MON = new Date(2026, 11, 7);
+  const tt = timetableJson([MON]);
+  const feed = encodeFeed([], { timestamp: Math.floor(MON_0700 / 1000) });
+  const od = async (url) => (url === 'data/horaires-sncf.json' ? { ok: true, status: 200, json: async () => tt } : { ok: true, status: 200, arrayBuffer: async () => feed.buffer });
+  const picks = (morningPick, eveningPick) => withTrain({ train: { enabled: true, from: SAINT_NAZAIRE, to: NANTES, marginMin: 5, morningPick, eveningPick } });
+  // Matin : choix 07:40 → 07:42 (858107) ; soir : choix 17:00 → 17:05 (858152), qui part avant la limite (≈ 18:25)
+  const env = await setup(picks('07:40', '17:00'), S);
+  const r = await getTrainReport({ ...env, fetchImpl: od, now: MON_0700 });
+  assert.equal(r.morning.picked, true);
+  assert.equal(r.morning.pick, '07:40');
+  assert.deepEqual(r.morning.trains.map((x) => x.train.number), ['858107', '858109']);
+  assert.deepEqual(r.evening.trains.map((x) => x.train.number), ['858152', '858154']);
+  assert.equal(r.evening.trains[0].state.compromised, true, 'RG-20 : train choisi du soir avant la limite');
+  // Aucun train à 15 min près : automatique + message
+  const env2 = await setup(picks('11:30', null), S);
+  const r2 = await getTrainReport({ ...env2, fetchImpl: od, now: MON_0700 });
+  assert.equal(r2.morning.picked, false);
+  assert.equal(r2.morning.pickMissing, true);
+  assert.deepEqual(r2.morning.trains.map((x) => x.train.number), ['858107', '858109'], 'RG-12');
+  assert.equal(r2.evening.pickMissing, false);
+  // O-5 : fournisseur API SNCF gelé, le choix est ignoré
+  const env3 = await setup(picks('07:10', null));
+  const r3 = await getTrainReport({ ...env3, fetchImpl: fakeSncfFetch({}), now: MON_0700 });
+  assert.equal(r3.morning.picked, false);
+  assert.equal(r3.morning.pickMissing, false);
+  assert.deepEqual(r3.morning.trains.map((x) => x.train.number), ['858107', '858109']);
+  // Validation du trajet
+  assert.ok(validateTrip(picks('7h40', null)).errors.includes('Train du matin choisi : heure invalide (HH:MM)'));
+});
+
 test('EXG-23 / RG-15 trains de demain', async () => {
   const env = await setup();
   const calls = [];

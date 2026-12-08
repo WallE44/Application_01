@@ -7,20 +7,17 @@ import {
   MANUAL_SPEED_MAX,
   MANUAL_SPEED_MIN,
   MARGIN_DEFAULT,
-  MARGIN_MAX,
-  MARGIN_MIN,
   MAX_WAYPOINTS,
   MODES,
   validateTrip,
   WEEKDAYS,
 } from '../../core/rules.js';
 import { loadSettings } from '../../core/service.js';
-import { fetchTimetable, hasRelation } from '../../core/opendata.js';
-import { loadStations, nearestStation, searchStations, toTripStation } from '../../core/stations.js';
+import { createTrainSection } from './trip-train.js';
 import { KEYS } from '../../core/store.js';
 import { alertBox, fmtNum, h, mount, timeInput } from '../dom.js';
 
-const DEFAULT_TRAIN = { enabled: false, from: null, to: null, toAuto: false, marginMin: MARGIN_DEFAULT };
+const DEFAULT_TRAIN = { enabled: false, from: null, to: null, toAuto: false, marginMin: MARGIN_DEFAULT, morningPick: null, eveningPick: null };
 const DEFAULT_TRIP = { a: null, b: null, morning: '08:00', evening: '17:30', workdays: [1, 2, 3, 4, 5], mode: 'bike', manualSpeed: null, waypoints: [], train: DEFAULT_TRAIN };
 
 let leafletPromise;
@@ -70,7 +67,7 @@ export async function renderTrip(view, ctx) {
     if (point) pointUi[which].input.value = point.label;
     drawMarkers();
     updateMetrics();
-    if (which === 'a') proposeArrival();
+    if (which === 'a') trainSection.proposeArrival();
   }
 
   function drawMarkers() {
@@ -207,78 +204,6 @@ export async function renderTrip(view, ctx) {
     updateMetrics();
   }
 
-  // ---------- Train (EXG-17 à EXG-19) ----------
-  let stations = null;
-  let stationsP = null;
-  const trainMsg = h('div', { id: 'train-msg' });
-  const ensureStations = () => {
-    stationsP ??= loadStations({ store: ctx.store, logger: ctx.logger })
-      .then((list) => (stations = list))
-      .catch((e) => {
-        stationsP = null;
-        mount(trainMsg, alertBox(`${e.message}. Réessayez quand le réseau est disponible.`));
-        throw e;
-      });
-    return stationsP;
-  };
-  const stationUi = {};
-  // ANO-V2-04 : en open data, prévenir tout de suite si les horaires sans clé ne sont pas préparés pour ces gares.
-  const relationMsg = h('div', { id: 'relation-msg', role: 'status' });
-  let timetableP = null;
-  let relationSeq = 0;
-  async function checkRelation() {
-    const seq = ++relationSeq;
-    const { from, to } = trip.train;
-    if (settings.trainProvider !== 'open-data' || !from || !to) return mount(relationMsg);
-    try {
-      timetableP ??= fetchTimetable();
-      const tt = await timetableP;
-      if (seq !== relationSeq) return;
-      mount(relationMsg, hasRelation(tt, from.uic, to.uic) ? null : alertBox(`Horaires sans clé non préparés entre ${from.name} et ${to.name} : les trains ne s’afficheront pas. Choisissez une autre gare, ou ajoutez ces gares dans data/relations-sncf.json du dépôt (ou utilisez l’API SNCF avec clé).`, 'warn'));
-    } catch {
-      timetableP = null;
-      if (seq === relationSeq) mount(relationMsg); // hors ligne : pas de vérification possible
-    }
-  }
-  function setStation(which, st, note = '') {
-    trip.train[which] = st ? toTripStation(st) : null;
-    if (which === 'to') trip.train.toAuto = !!note;
-    stationUi[which].input.value = st ? st.name : '';
-    stationUi[which].label.textContent = st ? `✓ ${st.name} (code UIC ${st.uic})${note}` : 'Non renseignée';
-    checkRelation();
-  }
-  /** EXG-18 / RG-10 : gare d'arrivée proposée = la plus proche de A, tant que user_01 n'en a pas choisi une autre. */
-  async function proposeArrival(force = false) {
-    if (!trip.train.enabled || !trip.a) return;
-    if (!force && trip.train.to && !trip.train.toAuto) return;
-    try {
-      await ensureStations();
-      const { station, km } = nearestStation(stations, trip.a);
-      setStation('to', station, ` · gare la plus proche de A, à ${fmtNum(km)} km`);
-    } catch {
-      /* message déjà affiché */
-    }
-  }
-  function stationBlock(which, title) {
-    const input = h('input', { type: 'text', id: `station-${which}`, placeholder: 'Nom de ville ou de gare', autocomplete: 'off' });
-    const list = h('ul', { class: 'suggestions', id: `sugg-station-${which}`, role: 'listbox' });
-    const label = h('div', { class: 'station-label', id: `label-station-${which}` });
-    input.addEventListener('input', async () => {
-      const q = input.value;
-      try {
-        await ensureStations();
-      } catch {
-        return;
-      }
-      if (input.value !== q) return;
-      const res = searchStations(stations, q);
-      if (q.trim().length >= 2 && res.length === 0) return mount(list, h('li', {}, h('button', { type: 'button', disabled: true }, 'Aucune gare trouvée')));
-      mount(list, res.map((st) => h('li', { role: 'option' }, h('button', { type: 'button', onclick: () => { mount(list); setStation(which, st); } }, st.name))));
-    });
-    stationUi[which] = { input, label };
-    return h('div', {}, h('label', { for: `station-${which}` }, title), input, list, label);
-  }
-
   const morning = timeInput('morning', trip.morning, 'Départ du matin');
   const evening = timeInput('evening', trip.evening, 'Départ du soir');
   const dayBoxes = WEEKDAYS.map((d) => ({ id: d.id, box: h('input', { type: 'checkbox', id: `day-${d.id}`, checked: trip.workdays.includes(d.id) }), d }));
@@ -305,36 +230,8 @@ export async function renderTrip(view, ctx) {
     ),
   );
 
-  const trainMargin = h('input', { type: 'number', id: 'train-margin', min: MARGIN_MIN, max: MARGIN_MAX, step: '1', inputmode: 'numeric', value: trip.train.marginMin });
-  const nearestBtn = h('button', { type: 'button', id: 'nearest-to', onclick: () => proposeArrival(true) }, 'Proposer la gare la plus proche de A');
-  const trainFields = h(
-    'div',
-    { id: 'train-fields', hidden: !trip.train.enabled },
-    stationBlock('from', 'Gare de départ'),
-    stationBlock('to', 'Gare d’arrivée (la plus proche de A est proposée)'),
-    relationMsg,
-    h('div', { class: 'actions' }, nearestBtn),
-    h('label', { for: 'train-margin' }, `Marge de correspondance entre le train et le départ de A (minutes, ${MARGIN_MIN} à ${MARGIN_MAX})`),
-    trainMargin,
-    trainMsg,
-  );
-  const trainOn = h('input', {
-    type: 'checkbox',
-    id: 'train-on',
-    checked: trip.train.enabled,
-    onchange: () => {
-      trip.train.enabled = trainOn.checked;
-      trainFields.hidden = !trainOn.checked;
-      if (trainOn.checked) {
-        ensureStations().catch(() => {});
-        proposeArrival();
-      }
-    },
-  });
-  function readMargin() {
-    const raw = String(trainMargin.value).trim();
-    return raw === '' ? NaN : Number(raw);
-  }
+  // Section Train (EXG-17 à EXG-19, EXG-28 à EXG-30) : module à part (O-3)
+  const trainSection = createTrainSection({ trip, ctx, settings });
 
   let confirmedTimes = null;
   const saveBtn = h('button', { type: 'submit', class: 'primary block', id: 'save-trip' }, 'Enregistrer mon trajet');
@@ -352,7 +249,7 @@ export async function renderTrip(view, ctx) {
           mode: modeRadios.find((m) => m.radio.checked)?.code,
           manualSpeed: readManualSpeed(),
           waypoints: trip.waypoints.map((w) => ({ ...w })),
-          train: { ...trip.train, marginMin: readMargin() },
+          train: trainSection.read(),
         };
         const v = validateTrip(candidate);
         if (!v.ok) return mount(msg, alertBox(v.errors.join(' · ')));
@@ -397,13 +294,7 @@ export async function renderTrip(view, ctx) {
       wpMsg,
       pointBlock('wp', 'Ajouter un point par adresse'),
     ),
-    h(
-      'div',
-      { class: 'card', id: 'train-card' },
-      h('h3', {}, 'Train'),
-      h('label', { class: 'check', for: 'train-on' }, trainOn, 'Je prends le train pour rejoindre A'),
-      trainFields,
-    ),
+    trainSection.card,
     msg,
     saveBtn,
   );
@@ -412,11 +303,7 @@ export async function renderTrip(view, ctx) {
   setPoint('a', trip.a);
   setPoint('b', trip.b);
   drawWaypoints();
-  for (const w of ['from', 'to']) {
-    const st = trip.train[w];
-    if (st) setStation(w, st, w === 'to' && trip.train.toAuto ? ' · gare la plus proche de A' : '');
-    else stationUi[w].label.textContent = 'Non renseignée';
-  }
+  trainSection.init();
 
   try {
     const L = await loadLeaflet();

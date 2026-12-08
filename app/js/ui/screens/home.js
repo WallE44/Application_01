@@ -83,7 +83,7 @@ const errorText = (data, provider) => (API_ONLY.has(data.errorCode) && provider 
 
 const STATE_CLASS = { 'on-time': 'ok', late: 'warn', cancelled: 'bad', theoretical: 'neutral' };
 
-function trainItem({ train, state, rank }, dir) {
+function trainItem({ train, state, rank }, dir, picked = false) {
   const real = train.realtime && !train.cancelled && (train.dep !== train.depBase || train.arr !== train.arrBase);
   const cls = state.compromised ? 'warn' : STATE_CLASS[state.code];
   return h(
@@ -100,7 +100,7 @@ function trainItem({ train, state, rank }, dir) {
       { class: 'muted small' },
       `${train.mode} ${train.number}`,
       real ? ` · temps réel ${fmtTime(train.dep)} → ${fmtTime(train.arr)}` : '',
-      rank === 1 ? (dir === 'morning' ? ' · train suivant (secours)' : ' · train suivant') : '',
+      rank === 1 ? (dir === 'morning' || picked ? ' · train suivant (secours)' : ' · train suivant') : '',
     ),
   );
 }
@@ -116,6 +116,9 @@ function trainBlock(dir, data, { title, trip, provider }) {
   } else {
     parts.push(h('p', { class: 'muted small', id: `${id}-limit` }, `Départ de la gare à partir de ${fmtTime(data.limit)} (départ de B à ${trip.evening}, trajet et marge ${trip.train.marginMin} min compris)`));
   }
+  // EXG-29 / RG-20 : train choisi, ou message si aucun train à 15 min près ce jour
+  if (data.picked) parts.push(h('p', { class: 'muted small', id: `${id}-pick` }, `Votre train choisi (départ vers ${data.pick}) puis le train suivant (secours).`));
+  if (data.pickMissing) parts.push(h('div', { class: 'alert', role: 'status', id: `${id}-pick` }, `Aucun train proche de ${data.pick} ce jour : choix automatique.`));
   if (data.error && !data.fetchedAt) {
     parts.push(alertBox(`Trains indisponibles : ${errorText(data, provider)}`, 'warn'));
     return h('section', { class: 'card trains', id }, parts);
@@ -129,7 +132,7 @@ function trainBlock(dir, data, { title, trip, provider }) {
     parts.push(h('p', { class: 'empty' }, dir === 'evening' ? `Plus de train direct après ${fmtTime(data.limit)} entre ${between}.` : `Pas de train direct entre ${between} pour ce matin.`));
   } else {
     if (dir === 'morning' && data.firstMissing) parts.push(h('p', { class: 'small' }, `Aucun train n’arrive avant ${fmtTime(data.limit)}. Train suivant :`));
-    parts.push(h('ul', { class: 'list trains-list' }, data.trains.map((t) => trainItem(t, dir))));
+    parts.push(h('ul', { class: 'list trains-list' }, data.trains.map((t) => trainItem(t, dir, data.picked))));
   }
   parts.push(h('p', { class: 'muted small source' }, `Selon SNCF, ${updatedLabel(data.fetchedAt).toLowerCase()}`));
   return h('section', { class: 'card trains', id }, parts);

@@ -122,7 +122,8 @@ test('REC-V2-F06 Gare hors relations préparées (Nantes-Chantenay) : trains ind
   assert.equal(r.morning.errorCode, 'relation');
   const d = await getDayReport({ ...env, fetchImpl, now: TUE_0700 });
   assert.equal(d.status, 'ok', 'EXG-26 : le verdict n’est jamais bloqué par le train');
-  const tripScreen = read('app/js/ui/screens/trip.js');
+  // O-3 (08/12) : la section Train de Mon trajet est dans trip-train.js
+  const tripScreen = read('app/js/ui/screens/trip.js') + read('app/js/ui/screens/trip-train.js');
   if (!/relations-sncf|relation/.test(tripScreen)) {
     note('ANO-V2-04', 'Mon trajet accepte en open data une gare non préparée (ex. Chantenay, proposée si elle est la plus proche de A) sans prévenir ; l’erreur n’apparaît qu’à l’accueil.');
   }
@@ -233,8 +234,8 @@ test('REC-V2-T02 Service worker : horaires en réseau d’abord (copie hors-lign
   const sw = read('app/sw.js');
   assert.match(sw, /url\.pathname\.includes\('\/data\/'\)/);
   for (const f of ['js/core/gtfsrt.js', 'js/core/opendata.js', 'js/core/stations.js', 'js/core/trains.js']) assert.ok(sw.includes(`'${f}'`), f);
-  assert.match(sw, /const VERSION = 'v2\.0\.0';/);
-  assert.equal(JSON.parse(read('package.json')).version, '2.0.0');
+  assert.match(sw, /const VERSION = 'v2\.1\.0';/);
+  assert.equal(JSON.parse(read('package.json')).version, '2.1.0');
 });
 
 test('REC-V2-T03 Synthèse des constats v2', () => {

@@ -87,6 +87,7 @@ test('EXG-08/09/10 verdict du jour : 6 points, risque max, gants, couleurs', () 
     assert.equal(bg, 'rgb(127, 29, 29)', 'rouge');
 
     env.weather = () => ({ prob: 40, mm: 0, temp: 15 });
+    await setClock(env, new Date(FRIDAY_0700.getTime() + 15 * 60e3)); // O-1 : prévision gardée 15 min
     await page.click('#refresh');
     await page.waitForFunction(() => document.querySelector('#verdict')?.dataset.level === '1');
     await homeReady(page);
@@ -95,6 +96,7 @@ test('EXG-08/09/10 verdict du jour : 6 points, risque max, gants, couleurs', () 
     await shot(page, '07-accueil-conseillee');
 
     env.weather = () => ({ prob: 5, mm: 0, temp: 15 });
+    await setClock(env, new Date(FRIDAY_0700.getTime() + 30 * 60e3));
     await page.click('#refresh');
     await page.waitForFunction(() => document.querySelector('#verdict')?.dataset.level === '0');
     await homeReady(page);
@@ -146,7 +148,8 @@ test('EXG-12 / ENF-05 / RG-07 hors-ligne : dernière prévision horodatée, puis
     await page.evaluate(() => navigator.serviceWorker.ready);
     await page.reload(); // la page est désormais servie par le service worker
     await homeReady(page);
-    // Mode avion
+    // Mode avion, 15 min plus tard (O-1 : avant, la prévision est simplement réutilisée)
+    await setClock(env, new Date(FRIDAY_0700.getTime() + 15 * 60e3));
     await context.setOffline(true);
     env.weatherDown = true;
     await page.reload();
@@ -209,6 +212,7 @@ test('EXG-14 journaux : connexions, appels météo, erreurs, datés', () =>
     await fillTrip(page);
     await homeReady(page);
     env.weatherDown = true;
+    await setClock(env, new Date(FRIDAY_0700.getTime() + 15 * 60e3)); // O-1 : prévision gardée 15 min
     await page.click('#refresh');
     await homeReady(page);
     await page.waitForSelector('text=dernière prévision affichée');

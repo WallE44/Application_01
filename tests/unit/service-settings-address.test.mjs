@@ -114,10 +114,26 @@ test('EXG-13 une modification admin change le calcul suivant', async () => {
   assert.equal((await getDayReport({ store, userId: 'u1', fetchImpl: f, now: FRI_0700 })).result.verdict.level, 1);
 });
 
+test('RG-07 / O-1 : prévision de moins de 15 min réutilisée, rechargée au-delà', async () => {
+  const store = memoryStore();
+  await store.set(KEYS.trip('u1'), trip);
+  let calls = 0;
+  const f = (prob) => async (...a) => (calls++, okFetch(json(prob, 0, 15))(...a));
+  const r1 = await getDayReport({ store, userId: 'u1', fetchImpl: f(80), now: FRI_0700 });
+  const r2 = await getDayReport({ store, userId: 'u1', fetchImpl: f(5), now: FRI_0700 + 14 * 60e3, dayOffset: 0 });
+  assert.equal(calls, 1, 'Actualiser à 14 min : pas de nouvel appel');
+  assert.equal(r2.fetchedAt, r1.fetchedAt);
+  await getDayReport({ store, userId: 'u1', fetchImpl: f(5), now: FRI_0700 + 15 * 60e3 });
+  assert.equal(calls, 2, '15 min : nouvel appel');
+  await getDayReport({ store, userId: 'u1', fetchImpl: f(5), now: FRI_0700 + 10 * 60e3 });
+  assert.equal(calls, 3, 'horloge revenue en arrière : nouvel appel');
+});
+
 test('EXG-11 texte de notification', async () => {
   const store = memoryStore();
   await store.set(KEYS.trip('u1'), trip);
   for (const [prob, mm, temp, re, gl] of [[80, 0, 5, /indispensable/, /hiver/], [40, 0, 15, /conseillée/, /été/], [5, 0, 15, /pas nécessaire/, /été/]]) {
+    await store.del(KEYS.forecast('u1')); // O-1 : sinon la prévision de moins de 15 min serait réutilisée
     const r = await getDayReport({ store, userId: 'u1', fetchImpl: okFetch(json(prob, mm, temp)), now: FRI_0700 });
     const n = notificationText(r);
     assert.match(n.title, re);

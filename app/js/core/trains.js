@@ -145,17 +145,39 @@ export function selectEvening(trains, limit) {
   return { first: sorted[0] ?? null, second: sorted[1] ?? null };
 }
 
+/** RG-20 : écart toléré entre l'heure choisie et le départ théorique du jour. */
+export const PICK_TOLERANCE_MIN = 15;
+
+/**
+ * RG-20 : train choisi, reconnu par son seul départ théorique (HH:MM), à 15 min près, le plus proche
+ * (à égalité, le plus tôt) ; 2e = le train direct suivant du même jour. null si aucun train à 15 min près.
+ */
+export function selectPicked(trains, pickHhmm, day) {
+  const [h, m] = String(pickHhmm).split(':').map(Number);
+  const target = new Date(day.getFullYear(), day.getMonth(), day.getDate(), h, m).getTime();
+  const sorted = [...trains].sort((x, y) => x.depBase - y.depBase);
+  let best = -1;
+  sorted.forEach((t, i) => {
+    const gap = Math.abs(t.depBase - target);
+    if (gap <= PICK_TOLERANCE_MIN * 60e3 && (best < 0 || gap < Math.abs(sorted[best].depBase - target))) best = i;
+  });
+  if (best < 0) return null;
+  return { first: sorted[best], second: sorted[best + 1] ?? null };
+}
+
 /**
  * RG-14 : état d'un train. Retard en minutes = temps réel − théorique :
  * à l'arrivée pour le matin (enchaînement avec le trajet A→B), au départ pour le soir.
- * `compromised` : 1er train du matin qui, avec son retard, arrive après la limite (EXG-22).
+ * `compromised` : 1er train du matin qui, avec son retard, arrive après la limite (EXG-22) ;
+ * train choisi du soir (RG-20, `picked`) qui part avant la limite du soir.
  */
-export function trainState(train, { kind, rank, limit }) {
+export function trainState(train, { kind, rank, limit, picked = false }) {
   if (train.cancelled) return { code: 'cancelled', label: 'supprimé', delayMin: null, compromised: false };
-  if (!train.realtime) return { code: 'theoretical', label: 'horaire théorique', delayMin: null, compromised: false };
+  // Heures réelles si connues, sinon théoriques (un train choisi peut déjà être hors limite sans retard)
+  const compromised = rank === 0 && (kind === 'morning' ? train.arr > limit : picked && train.dep < limit);
+  if (!train.realtime) return { code: 'theoretical', label: 'horaire théorique', delayMin: null, compromised };
   const diff = kind === 'morning' ? train.arr - train.arrBase : train.dep - train.depBase;
   const delayMin = Math.round(diff / 60000);
-  const compromised = kind === 'morning' && rank === 0 && train.arr > limit;
   if (delayMin <= 0) return { code: 'on-time', label: 'à l’heure', delayMin: 0, compromised };
   return { code: 'late', label: `retard de ${delayMin} min`, delayMin, compromised };
 }
