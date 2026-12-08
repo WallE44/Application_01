@@ -1,6 +1,6 @@
-# Application_01 · Cahier de recette v2.3
+# Application_01 · Cahier de recette v2.4
 
-Version 2.3 du 08/12/2026 · Recetteur : Rec_A · Pilote : manager_A · Demandeur : user_01
+Version 2.4 du 08/12/2026 · Recetteur : Rec_A · Pilote : manager_A · Demandeur : user_01
 
 Le cahier de recette de la v1 (v1.1) reste dans [cahier-de-recette-v1.md](cahier-de-recette-v1.md). Ses 21 cas automatisés sont rejoués à chaque PR (non-régression).
 
@@ -233,9 +233,9 @@ Les 2 assertions de recette modifiées par Dev_A sont justifiées : REC-V2-F06 l
 | REC-V21-F11 | O-5 | Fournisseur API SNCF avec un choix enregistré | Choix ignoré, sélection automatique | OK |
 | REC-V21-F12 | RG-07 (O-1) | Aujourd'hui, Actualiser à +14 min, Demain ; puis +15 min ; trajet modifié ; horloge reculée | 1 appel en 15 min, relu à 15 min, relu si le trajet change ou l'horloge recule | OK |
 | REC-V21-T01 | O-4 | Liste hors-ligne générée | Tous les fichiers de l'app (dont `trip-train.js`), ni données, ni licences, ni `sw.js` ; contrôle `--check` en CI | OK |
-| REC-V21-T02 | ENF-11 | Version | 2.1.0 dans `package.json`, `sw.js`, `APP_VERSION` | OK |
+| REC-V21-T02 | ENF-11 | Version | 2.1.1 dans `package.json`, `sw.js`, `APP_VERSION` (après ANO-V21-01) | OK |
 | REC-V21-S01 | ENF-09 | Requêtes avec 2 trains choisis | Toujours 2 requêtes sans paramètre (le choix reste sur le téléphone) | OK |
-| REC-V21-M01 | Métier (captures v2-07, v2-08) | Mon trajet : liste des trains du prochain jour de travail « 07:15 → 07:58 · TER 858105 » ; Accueil : « Votre train choisi (départ vers 07:15) » | Clair. Mais la liste propose sans distinction des trains incompatibles avec mes horaires (arrivée après la limite du matin, départ avant la limite du soir) : on ne le découvre qu'à l'accueil, en orange | RÉS (ANO-V21-01) |
+| REC-V21-M01 | Métier (captures v2-07, v2-08) | Mon trajet : liste des trains du prochain jour de travail « 07:15 → 07:58 · TER 858105 » ; Accueil : « Votre train choisi (départ vers 07:15) » | Clair. Mais la liste propose sans distinction des trains incompatibles avec mes horaires (arrivée après la limite du matin, départ avant la limite du soir) : on ne le découvre qu'à l'accueil, en orange | RÉS (ANO-V21-01, corrigée en 2.1.1) |
 
 | ID | Gravité | Description | Correction proposée | Pour |
 | --- | --- | --- | --- | --- |
@@ -243,7 +243,9 @@ Les 2 assertions de recette modifiées par Dev_A sont justifiées : REC-V2-F06 l
 
 Nouveaux tests sur le S21 Ultra (après publication) : V10 — Mon trajet, choisir un train du matin et du soir, enregistrer, vérifier l'accueil (« Votre train choisi ») ; V11 — revenir en « Choix automatique ».
 
-Fichier : `tests/recette/recette-v21.test.mjs` (15 cas), lancé par `npm run test:recette`.
+**Re-recette d'ANO-V21-01 (08/12/2026, v2.1.1)** : correction acceptée par user_01 le 08/12 (« ok pour la correction proposée »), faite par Dev_A (commit `4250a75`, cahier de dev v2.1.1). Les listes « Mon train du matin / du soir » marquent les trains incompatibles (« ⚠ arrive après 07:55 », « ⚠ part avant 17:57 »), le texte est repris en entier sous la liste (le libellé est coupé sur 384 px, capture v2-07), la limite suit en direct horaires, marge, mode, vitesse et points ; l'enregistrement avertit sans bloquer. REC-V21-F13 : bornes conformes (arrivée ou départ pile à la limite = compatible, comme RG-12 / RG-13). Tests : 108 unitaires (100 %), 28 fonctionnels, 53 de recette, liste hors-ligne à jour. **ANO-V21-01 corrigée ; recette du lot v2.1.1 prononcée.**
+
+Fichier : `tests/recette/recette-v21.test.mjs` (16 cas), lancé par `npm run test:recette`.
 
 ## 12. Historique
 
@@ -255,3 +257,4 @@ Fichier : `tests/recette/recette-v21.test.mjs` (15 cas), lancé par `npm run tes
 | v2.1 | 08/12/2026 | Rec_A | Re-recette des corrections ANO-V2-01 à 05 et 07 (section 10) |
 | v2.2 | 08/12/2026 | Rec_A | P-V2-1 et P-V2-2 tranchés ; re-recette d'ANO-V2-06 (I-16), cas REC-V2-F09 |
 | v2.3 | 08/12/2026 | Rec_A | Recette du lot v2.1.0 (PR 8) : section 11 |
+| v2.4 | 08/12/2026 | Rec_A | Re-recette d'ANO-V21-01 (v2.1.1), cas REC-V21-F13 |

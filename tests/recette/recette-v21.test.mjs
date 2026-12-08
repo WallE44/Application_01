@@ -9,7 +9,7 @@ import { DEFAULT_SETTINGS } from '../../app/js/core/settings.js';
 import { getDayReport, getTrainReport, notificationText } from '../../app/js/core/service.js';
 import { GTFS_RT_URL } from '../../app/js/core/gtfsrt.js';
 import { TIMETABLE_URL } from '../../app/js/core/opendata.js';
-import { selectPicked, trainState } from '../../app/js/core/trains.js';
+import { pickConflict, selectPicked, trainState } from '../../app/js/core/trains.js';
 import { validateTrip } from '../../app/js/core/rules.js';
 import { listShell, updateSw } from '../../scripts/sw-shell.mjs';
 import { encodeFeed } from '../helpers/fake-gtfsrt.mjs';
@@ -176,10 +176,10 @@ test('REC-V21-T01 O-4 liste hors-ligne générée : tous les fichiers de l’app
   assert.match(read('.github/workflows/ci-pages.yml'), /node scripts\/sw-shell\.mjs --check/);
 });
 
-test('REC-V21-T02 Version 2.1.0 partout', () => {
-  assert.equal(JSON.parse(read('package.json')).version, '2.1.0');
-  assert.match(read('app/sw.js'), /const VERSION = 'v2\.1\.0';/);
-  assert.match(read('app/js/ui/app.js'), /APP_VERSION = '2\.1\.0'/);
+test('REC-V21-T02 Version 2.1.1 partout', () => {
+  assert.equal(JSON.parse(read('package.json')).version, '2.1.1');
+  assert.match(read('app/sw.js'), /const VERSION = 'v2\.1\.1';/);
+  assert.match(read('app/js/ui/app.js'), /APP_VERSION = '2\.1\.1'/);
 });
 
 test('REC-V21-S01 Choix du train : rien de plus n’est envoyé (2 requêtes, sans paramètre)', async () => {
@@ -187,4 +187,18 @@ test('REC-V21-S01 Choix du train : rien de plus n’est envoyé (2 requêtes, sa
   const calls = [];
   await getTrainReport({ ...env, fetchImpl: fakeFetch(emptyFeed(at(7, 0)), calls), now: at(7, 0) });
   assert.deepEqual(calls, [TIMETABLE_URL, GTFS_RT_URL]);
+});
+
+test('REC-V21-F13 ANO-V21-01 trains incompatibles signalés dans Mon trajet (bornes comprises)', () => {
+  const lim = at(7, 55);
+  const t = (dep, arr) => ({ depBase: dep, arrBase: arr });
+  assert.equal(pickConflict('morning', t(at(7, 15), at(7, 58)), lim), 'arrive après 07:55');
+  assert.equal(pickConflict('morning', t(at(7, 15), at(7, 55)), lim), null, 'arrivée pile à la limite : compatible (RG-12)');
+  assert.equal(pickConflict('evening', t(at(17, 5), at(17, 48)), at(17, 57)), 'part avant 17:57');
+  assert.equal(pickConflict('evening', t(at(17, 57), at(18, 40)), at(17, 57)), null, 'départ pile à la limite : compatible (RG-13)');
+  assert.equal(pickConflict('morning', null, lim), null);
+  assert.equal(pickConflict('morning', t(0, 1), NaN), null);
+  const ui = read('app/js/ui/screens/trip-train.js');
+  assert.match(ui, /pickConflict/);
+  assert.match(ui, /-warn/, 'avertissement repris sous la liste');
 });
