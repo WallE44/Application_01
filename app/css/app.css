@@ -64,7 +64,7 @@ body {
 }
 .brand { font-size: 1.1rem; margin: 0; display: flex; align-items: center; gap: 8px; }
 /* Logo « Les Roues au sec » (v2.2) : trait clair sur le thème sombre, noir sur le thème clair */
-.brand .logo { width: 34px; height: 34px; flex: none; }
+.brand .logo { width: 38px; height: 38px; flex: none; }
 .brand .logo-clair, [data-theme='light'] .brand .logo-sombre { display: none; }
 [data-theme='light'] .brand .logo-clair { display: block; }
 .who { color: var(--muted); font-size: 0.85rem; }
