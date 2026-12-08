@@ -1,6 +1,6 @@
-# Application_01 · Cahier de recette v2.2
+# Application_01 · Cahier de recette v2.3
 
-Version 2.2 du 08/12/2026 · Recetteur : Rec_A · Pilote : manager_A · Demandeur : user_01
+Version 2.3 du 08/12/2026 · Recetteur : Rec_A · Pilote : manager_A · Demandeur : user_01
 
 Le cahier de recette de la v1 (v1.1) reste dans [cahier-de-recette-v1.md](cahier-de-recette-v1.md). Ses 21 cas automatisés sont rejoués à chaque PR (non-régression).
 
@@ -210,7 +210,42 @@ Branche de la PR 5 au commit `2a81d87` fusionnée dans la PR 6 (commit `19f3054`
 | ANO-V2-06 | P-V2-1 « oui » (user_01, 08/12). Commit `eaff279`, cahier de dev v2.0.7, règle I-16 : aujourd'hui, flux lu seulement de 3 h avant le départ d'un train affiché à 1 h après son arrivée ; demain, lu à l'ouverture de l'onglet. REC-V2-F09 : flux lu à 07:00, pas à 12:00 (horaires théoriques, aucun message d'erreur), lu pour « Demain » ; REC-V2-F02 (grève annoncée la veille) toujours OK. Tests : 102 unitaires, 27 fonctionnels, 37 de recette | Corrigée (I-16 à valider par user_01) |
 | ANO-V2-07 | Cahier de dev v2.0.6 mis à jour | Corrigée |
 
-## 11. Historique
+## 11. Recette du lot v2.1.0 (PR 8, 08/12/2026)
+
+Validation de l'étape 2 du lot v2.1.0 par user_01 le 08/12/2026 (« oui, validé »). Périmètre : choix manuel des trains (EXG-28, EXG-29, RG-20), météo gardée 15 min (O-1), découpage de Mon trajet (O-3), liste hors-ligne générée (O-4), fournisseur API SNCF gelé (O-5). Références : SDB v2 v1.7, EDB v2 v1.4, cahier de dev v2.1.0. PR 8, commit `a46b278`.
+
+**Avis : recette prononcée** sur l'environnement de dev, avec une remarque d'ergonomie (ANO-V21-01, mineure). Tests rejoués : 107 unitaires (couverture 100 %), 28 fonctionnels, 52 de recette (21 v1 + 16 v2 + 15 v2.1), liste hors-ligne à jour.
+
+Les 2 assertions de recette modifiées par Dev_A sont justifiées : REC-V2-F06 lit aussi `trip-train.js` (la section Train y a été déplacée par O-3), REC-V2-T02 attend la version 2.1.0. De son côté, Rec_A a mis à jour REC-F09 (v1) : son constat ANO-09 n'avait plus lieu d'être depuis la vue « Demain » (le vendredi soir, pas d'onglet « Demain » car le samedi n'est pas travaillé, RG-15).
+
+| ID | Exigence | Scénario | Résultat | Statut |
+| --- | --- | --- | --- | --- |
+| REC-V21-F01 | RG-20 | Exemple de la SDB (07:40 → 07:31 puis 07:52), égalité d'écart → le plus tôt, bornes 15 et 16 min, dernier train sans secours | Conforme | OK |
+| REC-V21-F02 | EXG-29 | Horaires réels du 08/12, train du matin choisi 07:34 | 858006 puis 858056 (secours) ; soir en automatique | OK |
+| REC-V21-F03 | RG-20, RG-14 | Train choisi 08:36 qui arrive à 09:26, limite 08:55 | « correspondance compromise » sans retard | OK |
+| REC-V21-F04 | RG-20, RG-14 | Train du soir choisi 17:34, avant la limite | « correspondance compromise » ; secours jamais signalé | OK |
+| REC-V21-F05 | EXG-29 | Choix 11:30, aucun train à 15 min près | Choix automatique (858056, 8912) + « Aucun train proche de 11:30 ce jour » | OK |
+| REC-V21-F06 | RG-20, I-15 | Train choisi supprimé dans le flux | « supprimé », secours affiché | OK |
+| REC-V21-F07 | RG-17 | Notification avec un train choisi | « Train 07:34 → 08:24, à l'heure » | OK |
+| REC-V21-F08 | EXG-23, EXG-29 | Onglet « Demain » | Le choix s'applique au lendemain | OK |
+| REC-V21-F09 | RG-16 | Changer de train choisi dans les 2 min | Nouveau train affiché tout de suite (cache invalidé) | OK |
+| REC-V21-F10 | EXG-28 | Valeurs invalides (`7h34`, `25:00`, texte piégé, nombre) | Refusées | OK |
+| REC-V21-F11 | O-5 | Fournisseur API SNCF avec un choix enregistré | Choix ignoré, sélection automatique | OK |
+| REC-V21-F12 | RG-07 (O-1) | Aujourd'hui, Actualiser à +14 min, Demain ; puis +15 min ; trajet modifié ; horloge reculée | 1 appel en 15 min, relu à 15 min, relu si le trajet change ou l'horloge recule | OK |
+| REC-V21-T01 | O-4 | Liste hors-ligne générée | Tous les fichiers de l'app (dont `trip-train.js`), ni données, ni licences, ni `sw.js` ; contrôle `--check` en CI | OK |
+| REC-V21-T02 | ENF-11 | Version | 2.1.0 dans `package.json`, `sw.js`, `APP_VERSION` | OK |
+| REC-V21-S01 | ENF-09 | Requêtes avec 2 trains choisis | Toujours 2 requêtes sans paramètre (le choix reste sur le téléphone) | OK |
+| REC-V21-M01 | Métier (captures v2-07, v2-08) | Mon trajet : liste des trains du prochain jour de travail « 07:15 → 07:58 · TER 858105 » ; Accueil : « Votre train choisi (départ vers 07:15) » | Clair. Mais la liste propose sans distinction des trains incompatibles avec mes horaires (arrivée après la limite du matin, départ avant la limite du soir) : on ne le découvre qu'à l'accueil, en orange | RÉS (ANO-V21-01) |
+
+| ID | Gravité | Description | Correction proposée | Pour |
+| --- | --- | --- | --- | --- |
+| ANO-V21-01 | Mineure (ergonomie) | Dans Mon trajet, un train choisi incompatible avec la limite (ex. 07:15 → 07:58 pour une limite de 07:55, ou 17:05 pour une limite de 17:57) est accepté sans avertissement ; l'accueil l'affiche ensuite « correspondance compromise » tous les jours | Marquer ces trains dans la liste (« ⚠ arrive après 07:55 », « ⚠ part avant 17:57 ») et avertir à l'enregistrement, sans bloquer (le choix reste celui de user_01) | Dev_A, si user_01 le souhaite |
+
+Nouveaux tests sur le S21 Ultra (après publication) : V10 — Mon trajet, choisir un train du matin et du soir, enregistrer, vérifier l'accueil (« Votre train choisi ») ; V11 — revenir en « Choix automatique ».
+
+Fichier : `tests/recette/recette-v21.test.mjs` (15 cas), lancé par `npm run test:recette`.
+
+## 12. Historique
 
 | Version | Date | Auteur | Changement |
 | --- | --- | --- | --- |
@@ -219,3 +254,4 @@ Branche de la PR 5 au commit `2a81d87` fusionnée dans la PR 6 (commit `19f3054`
 | v2.0 | 08/12/2026 | Rec_A | Recette v2.0.0 (PR 5) sur l'open data SNCF sans clé ; D02 à D13 repris ; R-01 à R-06 reportés |
 | v2.1 | 08/12/2026 | Rec_A | Re-recette des corrections ANO-V2-01 à 05 et 07 (section 10) |
 | v2.2 | 08/12/2026 | Rec_A | P-V2-1 et P-V2-2 tranchés ; re-recette d'ANO-V2-06 (I-16), cas REC-V2-F09 |
+| v2.3 | 08/12/2026 | Rec_A | Recette du lot v2.1.0 (PR 8) : section 11 |
