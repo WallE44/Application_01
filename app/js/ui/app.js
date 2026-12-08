@@ -102,7 +102,7 @@ async function route() {
     const r = ROUTES[path];
     renderNav(path);
     if (!r) return ctx.go('/accueil');
-    document.title = `${r.title} · Pluie Trajet`;
+    document.title = `${r.title} · Les Roues au sec`;
     if (!canAccess(ctx.user, r.role)) {
       await logger.log('auth', `Accès refusé à ${path} pour « ${ctx.user.username} »`);
       return mount(

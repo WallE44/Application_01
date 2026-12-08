@@ -13,7 +13,7 @@ Rédigé par Dev_A le 06/12/2026, d'après l'EDB v2 v1.0 et la SDB v2 v1.0 valid
 | Tests unitaires | 108 / 108 réussis (62 de la v1 + 46 de la v2) |
 | Recette v2 (Rec_A, PR 6) | 15 / 15 réussis après corrections, plus aucun constat ANO-V2 (section 8 quinquies) |
 | Couverture des règles de calcul (geo, rules, forecast, settings, weather, **stations, trains, gtfsrt, opendata**) et du script `scripts/horaires-sncf.mjs` | 100 % des lignes, branches et fonctions (seuil bloquant) |
-| Tests fonctionnels (Chromium, écran S21 Ultra 384 × 854, fuseau Europe/Paris) | 30 / 30 réussis (20 de la v1 + 10 de la v2) |
+| Tests fonctionnels (Chromium, écran S21 Ultra 384 × 854, fuseau Europe/Paris) | 31 / 31 réussis (20 de la v1 + 11 de la v2) |
 | Tests de recette v1 (non-régression) | 21 / 21 réussis |
 | Version | 2.2.0 (`package.json`, `APP_VERSION`, `VERSION` du service worker) |
 
@@ -239,6 +239,8 @@ Limite inconnue (A ou B absent, vitesse invalide, horaires non chargés hors lig
 
 Le texte de la notification de 7h30 (RG-17) ne change pas. Version 2.2.0. Tests de Rec_A adaptés : REC-F09 (titre = jour affiché), REC-V2-T02 et REC-V21-T02 (version 2.2.0).
 
+**Nom de l'application** (demande de user_01 du 08/12/2026, 21h07) : « Pluie Trajet » devient « Les Roues au sec » (bandeau, titre de l'onglet, manifeste d'installation, Préférences, README). Le préfixe technique du cache hors-ligne (`pluie-trajet-`) est gardé pour que les anciens caches soient bien nettoyés. Preuve : F « v2.2 nom de l'application ». Logo : 3 propositions soumises à user_01, intégration dans le bandeau après son choix.
+
 Captures au format téléphone (écran visible du S21, sans défilement, densité ×2, données simulées) : `docs/captures/v22-telephone-1-accueil.png`, `v22-telephone-2-trains-soir.png`, `v22-telephone-3-demain.png`, produites par le test F « v2.2 captures écran téléphone pour validation ».
 
 ## 9. Vérifications à faire sur le Samsung S21 Ultra (recette, sans clé ; avec la clé quand elle sera disponible)
@@ -260,7 +262,7 @@ Générées par les tests fonctionnels dans `docs/captures/` : `v2-01-parametres
 ```bash
 npm run test:unit      # 108 tests + couverture 100 % des règles de calcul
 npm install --no-save playwright && npx playwright install chromium
-npm run test:e2e       # 30 tests fonctionnels (API SNCF, open data, gares, météo, adresses simulées)
+npm run test:e2e       # 31 tests fonctionnels (API SNCF, open data, gares, météo, adresses simulées)
 npm run test:recette   # 53 tests de recette (v1, v2 et v2.1, Rec_A)
 TZ=Europe/Paris node scripts/horaires-sncf.mjs   # horaires sans clé (Internet requis), écrit app/data/horaires-sncf.json
 ```
