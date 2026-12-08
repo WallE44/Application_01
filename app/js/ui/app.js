@@ -10,7 +10,7 @@ import { renderPrefs } from './screens/prefs.js';
 import { renderAdminAccounts, renderAdminLogs, renderAdminParams } from './screens/admin.js';
 import { startNotificationScheduler } from './notifications.js';
 
-export const APP_VERSION = '2.1.1';
+export const APP_VERSION = '2.2.0';
 
 const ROUTES = {
   '/accueil': { render: renderHome, role: 'user', title: 'Accueil' },
@@ -102,7 +102,7 @@ async function route() {
     const r = ROUTES[path];
     renderNav(path);
     if (!r) return ctx.go('/accueil');
-    document.title = `${r.title} · Pluie Trajet`;
+    document.title = `${r.title} · Les Roues au sec`;
     if (!canAccess(ctx.user, r.role)) {
       await logger.log('auth', `Accès refusé à ${path} pour « ${ctx.user.username} »`);
       return mount(

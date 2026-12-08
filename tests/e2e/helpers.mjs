@@ -42,7 +42,7 @@ const PNG_1PX = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUl
  * Démarre serveur + navigateur. `weather` : (locIndex, key) => {prob, mm, temp}, modifiable via env.weather.
  * Retourne l'environnement de test ; appeler env.close() à la fin.
  */
-export async function startEnv({ persistent = false, userDataDir } = {}) {
+export async function startEnv({ persistent = false, userDataDir, deviceScaleFactor = 1 } = {}) {
   const server = await serve(join(ROOT, 'app'), 0);
   const base = `http://127.0.0.1:${server.address().port}/`;
   const env = {
@@ -63,7 +63,7 @@ export async function startEnv({ persistent = false, userDataDir } = {}) {
     openDataCalls: [],
     externalRequests: [],
   };
-  const options = { ...S21_ULTRA, permissions: ['geolocation', 'notifications'], geolocation: { latitude: NANTES_HOME.lat, longitude: NANTES_HOME.lon } };
+  const options = { ...S21_ULTRA, deviceScaleFactor, permissions: ['geolocation', 'notifications'], geolocation: { latitude: NANTES_HOME.lat, longitude: NANTES_HOME.lon } };
   if (persistent) {
     env.userDataDir = userDataDir ?? mkdtempSync(join(tmpdir(), 'pluie-'));
     env.context = await chromium.launchPersistentContext(env.userDataDir, options);

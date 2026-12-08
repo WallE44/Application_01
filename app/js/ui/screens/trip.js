@@ -79,14 +79,14 @@ export async function renderTrip(view, ctx) {
     line = null;
     trip.waypoints.forEach((w, i) => {
       wpMarkers.push(
-        L.circleMarker([w.lat, w.lon], { radius: 8, color: '#38bdf8', weight: 3, fillOpacity: 0.8 })
+        L.circleMarker([w.lat, w.lon], { radius: 8, color: '#222021', fillColor: '#e6e13a', weight: 3, fillOpacity: 1 }) // charte : jaune et encre du logo
           .addTo(map)
           .bindTooltip(`P${i + 1}`, { permanent: true, direction: 'top', offset: [0, -8] }),
       );
     });
     // EXG-24 : la carte trace A → P1 … → B
     const path = [trip.a, ...trip.waypoints, trip.b].filter(Boolean).map((p) => [p.lat, p.lon]);
-    if (path.length >= 2) line = L.polyline(path, { color: '#38bdf8', weight: 3, dashArray: '6 6' }).addTo(map);
+    if (path.length >= 2) line = L.polyline(path, { color: '#222021', weight: 3, dashArray: '6 6' }).addTo(map);
     for (const w of ['a', 'b']) {
       markers[w]?.remove();
       markers[w] = null;

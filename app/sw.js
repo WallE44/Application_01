@@ -5,14 +5,16 @@ import { idbStore } from './js/core/store.js';
 
 // ANO-03 : le workflow de publication remplace cette valeur par « version-commit » à chaque déploiement,
 // ce qui installe un nouveau cache et livre la nouvelle version sur le téléphone.
-const VERSION = 'v2.1.1';
-const CACHE = `pluie-trajet-${VERSION}`;
+const VERSION = 'v2.2.0';
+const CACHE = `pluie-trajet-${VERSION}`; // préfixe technique gardé (nettoyage des anciens caches), le nom affiché est « Les Roues au sec »
 const SHELL = [
   './',
   'css/app.css',
   'icons/icon-192.png',
   'icons/icon-512.png',
   'icons/icon-maskable-512.png',
+  'img/logo-clair.svg',
+  'img/logo-sombre.svg',
   'index.html',
   'js/core/address.js',
   'js/core/auth.js',

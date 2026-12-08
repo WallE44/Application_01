@@ -1,6 +1,6 @@
-# Application_01 · Cahier de recette v2.4
+# Application_01 · Cahier de recette v2.5
 
-Version 2.4 du 08/12/2026 · Recetteur : Rec_A · Pilote : manager_A · Demandeur : user_01
+Version 2.5 du 08/12/2026 · Recetteur : Rec_A · Pilote : manager_A · Demandeur : user_01
 
 Le cahier de recette de la v1 (v1.1) reste dans [cahier-de-recette-v1.md](cahier-de-recette-v1.md). Ses 21 cas automatisés sont rejoués à chaque PR (non-régression).
 
@@ -247,7 +247,34 @@ Nouveaux tests sur le S21 Ultra (après publication) : V10 — Mon trajet, chois
 
 Fichier : `tests/recette/recette-v21.test.mjs` (16 cas), lancé par `npm run test:recette`.
 
-## 12. Historique
+## 12. Recette du lot v2.2.0 (PR 10, 08/12/2026)
+
+Lot validé par user_01 le 08/12/2026 (« ok pour validation »). Périmètre : accueil allégé (EXG-31, EXG-32, EXG-33, interprétation I-17), nom « Les Roues au sec », logo D jaune et noir, charte graphique v1.0 (accent jaune #e6e13a en thème sombre, encre #222021 en thème clair). Références : SDB v2 v1.8, cahier de dev v2.2.0, charte graphique v1.0. PR 10, commit `d2d84f8`.
+
+**Avis : recette prononcée** sur l'environnement de dev, sans anomalie bloquante ; 2 remarques mineures à vérifier sur le téléphone. Tests rejoués : 108 unitaires (couverture 100 %), 31 fonctionnels, 60 de recette (53 + 7 nouveaux), liste hors-ligne à jour.
+
+Les 3 tests de recette adaptés par Dev_A sont justifiés : REC-F09 attend le jour en titre (« Aujourd'hui · ven 27/11 », I-17 validée), REC-V2-T02 et REC-V21-T02 attendent la version 2.2.0.
+
+| ID | Exigence | Scénario | Résultat | Statut |
+| --- | --- | --- | --- | --- |
+| REC-V22-F01 | EXG-31 | Phrases de l'accueil | Une seule phrase par niveau, « demain » dans l'onglet Demain ; plus de libellé « Vêtements de pluie » ni de niveau seul ; risque en dessous | OK |
+| REC-V22-F02 | EXG-32 | Tailles mesurées dans la feuille de style | Gants 1,15 rem ≥ risque 1,05 rem, sur une ligne à part ; mise à jour 0,85 rem en bas | OK |
+| REC-V22-F03 | EXG-33 | Blocs trains | Plus de ligne de limite ni de rappel du train choisi ; les messages d'exception restent (aucun train proche, plus de train, aucun train avant la limite, erreurs) ; « correspondance compromise » toujours signalée par le badge (capture v22-telephone-1) | OK |
+| REC-V22-F04 | I-17 | Titre de l'accueil | « Verdict du jour » retiré ; sans onglet Demain, le jour sert de titre | OK |
+| REC-V22-A01 | EXG-15, accessibilité | Contrastes calculés depuis la feuille de style, thèmes sombre et clair | Phrase pluie 6,9 à 8,3 ; texte de la carte ≥ 8 ; boutons et onglets jaune / encre 11,7 ; menu actif ≥ 10,6 (seuil 4,5) | OK |
+| REC-V22-S01 | Sécurité | Logos SVG | Ni script, ni lien, ni ressource externe ; servis par le site, dans la liste hors-ligne ; CSP inchangée ; logo décoratif (`alt=""`), le nom est lu dans le titre | OK |
+| REC-V22-T01 | Nom | Manifeste, titre, bandeau, Préférences | « Les Roues au sec » partout, plus aucun « Pluie Trajet » ; version 2.2.0 | OK |
+| REC-V22-M01 | Métier (captures v22-telephone-1 à 5) | Lecture de l'accueil sur le téléphone | La réponse se lit d'un coup d'œil : la phrase pluie en couleur, puis les gants, puis les trains. Plus lisible qu'en v2.1 | OK |
+| REC-V22-M02 | Métier | Nom sous l'icône du téléphone | « Les Roues au sec » fait 16 caractères : le lanceur Samsung peut le couper (« Les Roues au… ») | RÉS (à vérifier, V12) |
+| REC-V22-M03 | Métier | Thème clair (capture v22-telephone-5) | Le logo garde ses roues jaunes sur fond blanc : peu contrasté, mais décoratif, le nom écrit à côté reste lisible | RÉS (information) |
+
+Remarque reprise de la v2.1 (non bloquante) : le matin, « Pas de train direct entre … pour ce matin » s'affiche aussi dans l'onglet « Demain ».
+
+Nouveaux tests sur le S21 Ultra (après publication) : V12 — nom complet sous l'icône après réinstallation ou mise à jour de l'icône ; V13 — accueil en plein jour, thème sombre puis clair : phrase pluie, gants et trains lisibles d'un coup d'œil.
+
+Fichier : `tests/recette/recette-v22.test.mjs` (7 cas), lancé par `npm run test:recette`.
+
+## 13. Historique
 
 | Version | Date | Auteur | Changement |
 | --- | --- | --- | --- |
@@ -258,3 +285,4 @@ Fichier : `tests/recette/recette-v21.test.mjs` (16 cas), lancé par `npm run tes
 | v2.2 | 08/12/2026 | Rec_A | P-V2-1 et P-V2-2 tranchés ; re-recette d'ANO-V2-06 (I-16), cas REC-V2-F09 |
 | v2.3 | 08/12/2026 | Rec_A | Recette du lot v2.1.0 (PR 8) : section 11 |
 | v2.4 | 08/12/2026 | Rec_A | Re-recette d'ANO-V21-01 (v2.1.1), cas REC-V21-F13 |
+| v2.5 | 08/12/2026 | Rec_A | Recette du lot v2.2.0 (PR 10) : section 12 |

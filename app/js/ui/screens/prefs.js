@@ -77,6 +77,6 @@ export async function renderPrefs(view, ctx) {
       h('p', { class: 'small' }, `Connecté en tant que ${ctx.user.username} (${ctx.user.role === 'admin' ? 'administrateur' : 'utilisateur'}).`),
       h('button', { type: 'button', class: 'danger block', id: 'logout', onclick: async () => { await ctx.auth.logout(); ctx.go('/connexion'); } }, 'Se déconnecter'),
     ),
-    h('p', { class: 'muted small' }, `Pluie Trajet v${ctx.version} · météo Open-Meteo · adresses API Adresse · carte © OpenStreetMap`),
+    h('p', { class: 'muted small' }, `Les Roues au sec v${ctx.version} · météo Open-Meteo · adresses API Adresse · carte © OpenStreetMap`),
   );
 }

@@ -156,3 +156,21 @@ test('ENF-07 ergonomie : français, cibles tactiles ≥ 44 px, navigation basse 
     await page.goto(base + '#/preferences');
     await shot(page, '15-preferences');
   }));
+
+test('v2.2 nom de l’application « Les Roues au sec » (demande de user_01 du 08/12/2026)', () =>
+  withEnv(async ({ page, base }) => {
+    await page.goto(base);
+    await page.waitForSelector('.brand');
+    assert.equal(await page.textContent('.brand'), 'Les Roues au sec');
+    const manifest = await (await page.request.get(base + 'manifest.webmanifest')).json();
+    assert.equal(manifest.short_name, 'Les Roues au sec');
+    assert.match(manifest.name, /^Les Roues au sec/);
+    assert.doesNotMatch(await page.content(), /Pluie Trajet/);
+    // Logo D choisi par user_01 : version claire sur le thème sombre, noire sur le thème clair
+    assert.ok(await page.isVisible('.brand .logo-sombre'));
+    assert.ok(await page.isHidden('.brand .logo-clair'));
+    assert.ok(await page.$eval('.brand .logo-sombre', (i) => i.complete && i.naturalWidth > 0), 'logo chargé (CSP img-src self)');
+    await page.evaluate(() => document.documentElement.setAttribute('data-theme', 'light'));
+    assert.ok(await page.isVisible('.brand .logo-clair'));
+    assert.ok(await page.isHidden('.brand .logo-sombre'));
+  }));

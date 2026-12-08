@@ -234,8 +234,8 @@ test('REC-V2-T02 Service worker : horaires en réseau d’abord (copie hors-lign
   const sw = read('app/sw.js');
   assert.match(sw, /url\.pathname\.includes\('\/data\/'\)/);
   for (const f of ['js/core/gtfsrt.js', 'js/core/opendata.js', 'js/core/stations.js', 'js/core/trains.js']) assert.ok(sw.includes(`'${f}'`), f);
-  assert.match(sw, /const VERSION = 'v2\.1\.1';/);
-  assert.equal(JSON.parse(read('package.json')).version, '2.1.1');
+  assert.match(sw, /const VERSION = 'v2\.2\.0';/);
+  assert.equal(JSON.parse(read('package.json')).version, '2.2.0');
 });
 
 test('REC-V2-T03 Synthèse des constats v2', () => {

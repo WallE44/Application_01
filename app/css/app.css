@@ -1,4 +1,10 @@
-/* Pluie Trajet — thème sombre par défaut (EXG-15), utilisable à une main (ENF-07). */
+/* Les Roues au sec — thème sombre par défaut (EXG-15), utilisable à une main (ENF-07). */
+:root {
+  /* Charte graphique v2.2 (docs/charte-graphique.md) : couleurs du logo « Vélo à l'abri » */
+  --brand-yellow: #e6e13a;
+  --brand-ink: #222021;
+  --brand-cream: #f5f1e6;
+}
 :root,
 [data-theme='dark'] {
   --bg: #0f172a;
@@ -7,14 +13,17 @@
   --border: #334155;
   --text: #f1f5f9;
   --muted: #a8b3c4;
-  --accent: #38bdf8;
-  --accent-text: #0b1220;
+  --accent: var(--brand-yellow);
+  --accent-text: var(--brand-ink);
   --ok: #22c55e;
   --warn: #f59e0b;
   --bad: #ef4444;
   --ok-bg: #14532d;
   --warn-bg: #713f12;
   --bad-bg: #7f1d1d;
+  --ok-text: #bbf7d0;
+  --warn-text: #fde68a;
+  --bad-text: #fecaca;
   --banner-bg: #78350f;
   --banner-text: #fef3c7;
   color-scheme: dark;
@@ -26,14 +35,17 @@
   --border: #cbd5e1;
   --text: #0f172a;
   --muted: #475569;
-  --accent: #0369a1;
-  --accent-text: #ffffff;
+  --accent: var(--brand-ink);
+  --accent-text: var(--brand-yellow);
   --ok: #15803d;
   --warn: #b45309;
   --bad: #b91c1c;
   --ok-bg: #dcfce7;
   --warn-bg: #fef3c7;
   --bad-bg: #fee2e2;
+  --ok-text: #14532d;
+  --warn-text: #78350f;
+  --bad-text: #7f1d1d;
   --banner-bg: #fef3c7;
   --banner-text: #78350f;
   color-scheme: light;
@@ -56,7 +68,11 @@ body {
   padding: calc(10px + env(safe-area-inset-top)) 16px 10px;
   background: var(--surface); border-bottom: 1px solid var(--border);
 }
-.brand { font-size: 1.1rem; margin: 0; }
+.brand { font-size: 1.1rem; margin: 0; display: flex; align-items: center; gap: 8px; }
+/* Logo « Les Roues au sec » (v2.2) : trait clair sur le thème sombre, noir sur le thème clair */
+.brand .logo { width: 38px; height: 38px; flex: none; }
+.brand .logo-clair, [data-theme='light'] .brand .logo-sombre { display: none; }
+[data-theme='light'] .brand .logo-clair { display: block; }
 .who { color: var(--muted); font-size: 0.85rem; }
 
 main { padding: 16px; max-width: 640px; margin: 0 auto; outline: none; }
@@ -77,9 +93,13 @@ h3 { font-size: 1.05rem; margin: 18px 0 8px; }
 
 /* Verdict (vert / orange / rouge) */
 .verdict { text-align: center; border-width: 2px; }
-.verdict .label { font-size: 0.95rem; color: var(--muted); margin: 0; }
-.verdict .value { font-size: 2rem; font-weight: 800; margin: 4px 0; }
-.verdict .risk { font-size: 1.1rem; margin: 0; }
+.verdict .value { font-size: 1.6rem; font-weight: 800; line-height: 1.25; margin: 4px 0 8px; }
+.verdict .risk { font-size: 1.05rem; margin: 0; }
+.verdict .gloves { font-size: 1.15rem; font-weight: 600; margin: 10px 0 0; }
+.verdict .updated { font-size: 0.85rem; margin: 12px 0 0; }
+.verdict.level-0 .value { color: var(--ok-text); }
+.verdict.level-1 .value { color: var(--warn-text); }
+.verdict.level-2 .value { color: var(--bad-text); }
 .verdict.level-0 { background: var(--ok-bg); border-color: var(--ok); }
 .verdict.level-1 { background: var(--warn-bg); border-color: var(--warn); }
 .verdict.level-2 { background: var(--bad-bg); border-color: var(--bad); }
