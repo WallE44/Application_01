@@ -1,0 +1,7 @@
+{
+  "commentaire": "Relations (code UIC gare de départ, code UIC gare d'arrivée) dont les horaires sans clé sont préparés chaque nuit par scripts/horaires-sncf.mjs. Ajouter les deux sens d'un trajet.",
+  "relations": [
+    ["87481705", "87481002"],
+    ["87481002", "87481705"]
+  ]
+}

@@ -6,6 +6,9 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+  # Chaque nuit (03:30 ou 04:30 à Paris) : horaires SNCF sans clé remis à jour et republiés
+  schedule:
+    - cron: '30 2 * * *'
 
 permissions:
   contents: read
@@ -45,6 +48,11 @@ jobs:
         run: |
           sed -i -E "s/^const VERSION = '([^']+)';/const VERSION = '\1-${GITHUB_SHA::7}';/" app/sw.js
           grep -q "^const VERSION = '.*-${GITHUB_SHA::7}';" app/sw.js
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Horaires SNCF sans clé (GTFS ouvert SNCF, 8 jours, relations de data/relations-sncf.json)
+        run: TZ=Europe/Paris node scripts/horaires-sncf.mjs --fallback https://walle44.github.io/Application_01/data/horaires-sncf.json
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
