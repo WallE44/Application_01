@@ -148,6 +148,28 @@ test('REC-V2-F08 Open data : aucun message « API SNCF » en cas de panne résea
   assert.match(home, /API_ONLY\.has\(data\.errorCode\) && provider === 'open-data'/, 'ANO-V2-05 corrigée');
 });
 
+test('REC-V2-F09 I-16 / ANO-V2-06 : flux temps réel téléchargé seulement autour des trains affichés', async () => {
+  const at = (h, m) => new Date(2026, 11, 8, h, m).getTime();
+  const feed = encodeFeed([], { timestamp: ts(at(12, 0)) });
+  const count = async (now, dayOffset = 0) => {
+    const env = await setup();
+    const calls = [];
+    const r = await getTrainReport({ ...env, fetchImpl: fakeFetch(encodeFeed([], { timestamp: ts(now) }), calls), now, dayOffset });
+    return { rt: calls.filter((c) => c.url === GTFS_RT_URL).length, r };
+  };
+  // 07:00 : 1er train du matin 08:10 → dans la fenêtre de 3 h → flux lu
+  assert.equal((await count(at(7, 0))).rt, 1);
+  // 12:00 : matin fini depuis plus d'1 h (08:58 + 1 h), soir dans plus de 3 h → pas de flux, horaires théoriques sans erreur
+  const noon = await count(at(12, 0));
+  assert.equal(noon.rt, 0);
+  assert.equal(noon.r.morning.trains[0].state.code, 'theoretical');
+  assert.equal(noon.r.morning.rtWarning, null);
+  assert.equal(noon.r.morning.error, null);
+  // 12:00, onglet « Demain » : flux lu pour voir les suppressions annoncées (REC-V2-F02)
+  assert.equal((await count(at(12, 0), 1)).rt, 1);
+  assert.ok(feed.length > 0);
+});
+
 // ---------- Sécurité ----------
 test('REC-V2-S01 Open data : la clé SNCF enregistrée n’est jamais envoyée, aucune donnée personnelle dans les requêtes trains', async () => {
   const env = await setup(trip(), { ...DEFAULT_SETTINGS, sncfKey: 'cle-secrete-recette-123' });
