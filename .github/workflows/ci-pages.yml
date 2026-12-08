@@ -6,6 +6,9 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+  # Chaque nuit (03:30 ou 04:30 à Paris) : horaires SNCF sans clé remis à jour et republiés
+  schedule:
+    - cron: '30 2 * * *'
 
 permissions:
   contents: read
@@ -28,6 +31,9 @@ jobs:
         run: npm run test:e2e
       - name: Tests de recette (Rec_A)
         run: npm run test:recette
+      - name: Tests sur les vraies données ouvertes SNCF (non bloquant)
+        continue-on-error: true
+        run: npm run test:opendata
 
   deploy:
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
@@ -36,6 +42,7 @@ jobs:
     permissions:
       pages: write
       id-token: write
+      actions: write # keepalive (ANO-V2-02)
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
@@ -45,6 +52,16 @@ jobs:
         run: |
           sed -i -E "s/^const VERSION = '([^']+)';/const VERSION = '\1-${GITHUB_SHA::7}';/" app/sw.js
           grep -q "^const VERSION = '.*-${GITHUB_SHA::7}';" app/sw.js
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Horaires SNCF sans clé (GTFS ouvert SNCF, 8 jours, relations de data/relations-sncf.json)
+        run: TZ=Europe/Paris node scripts/horaires-sncf.mjs --fallback https://walle44.github.io/Application_01/data/horaires-sncf.json
+      - name: Keepalive de la tâche de nuit (GitHub la désactive après 60 jours sans activité, ANO-V2-02)
+        if: github.event_name == 'schedule'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api -X PUT "repos/${{ github.repository }}/actions/workflows/ci-pages.yml/enable"
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:

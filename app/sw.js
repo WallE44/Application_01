@@ -5,7 +5,7 @@ import { idbStore } from './js/core/store.js';
 
 // ANO-03 : le workflow de publication remplace cette valeur par « version-commit » à chaque déploiement,
 // ce qui installe un nouveau cache et livre la nouvelle version sur le téléphone.
-const VERSION = 'v1.0.1';
+const VERSION = 'v2.0.0';
 const CACHE = `pluie-trajet-${VERSION}`;
 const SHELL = [
   './',
@@ -20,13 +20,17 @@ const SHELL = [
   'js/core/auth.js',
   'js/core/crypto.js',
   'js/core/forecast.js',
+  'js/core/gtfsrt.js',
+  'js/core/opendata.js',
   'js/core/geo.js',
   'js/core/logs.js',
   'js/core/notifier.js',
   'js/core/rules.js',
   'js/core/service.js',
   'js/core/settings.js',
+  'js/core/stations.js',
   'js/core/store.js',
+  'js/core/trains.js',
   'js/core/weather.js',
   'js/ui/app.js',
   'js/ui/dom.js',
@@ -69,6 +73,21 @@ self.addEventListener('activate', (event) => {
 self.addEventListener('fetch', (event) => {
   const url = new URL(event.request.url);
   if (event.request.method !== 'GET' || url.origin !== self.location.origin) return;
+  // Horaires SNCF préparés chaque nuit : réseau d'abord, copie en cache pour le hors-ligne.
+  if (url.pathname.includes('/data/')) {
+    event.respondWith(
+      fetch(event.request)
+        .then((res) => {
+          if (res.ok) {
+            const copy = res.clone();
+            caches.open(CACHE).then((c) => c.put(event.request, copy));
+          }
+          return res;
+        })
+        .catch(() => caches.match(event.request, { ignoreSearch: true }).then((hit) => hit || Response.error())),
+    );
+    return;
+  }
   event.respondWith(
     caches.match(event.request, { ignoreSearch: true }).then(
       (hit) =>

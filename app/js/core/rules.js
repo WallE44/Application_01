@@ -11,6 +11,10 @@ export const MODES = Object.freeze({
 export const MANUAL_SPEED_MIN = 1;
 export const MANUAL_SPEED_MAX = 40;
 export const STALE_AFTER_MS = 3 * 60 * 60 * 1000; // RG-07 : 3 h
+export const MAX_WAYPOINTS = 5; // EXG-24
+export const MARGIN_DEFAULT = 5; // EXG-19
+export const MARGIN_MIN = 0;
+export const MARGIN_MAX = 60;
 
 /** Niveaux de verdict pluie (RG-04). */
 export const LEVELS = Object.freeze([
@@ -48,7 +52,26 @@ export function validateTrip(trip) {
       errors.push(`Vitesse manuelle : entre ${MANUAL_SPEED_MIN} et ${MANUAL_SPEED_MAX} km/h`);
     }
   }
+  // v2 : points de passage (EXG-24) et train (EXG-17 à EXG-19)
+  if (trip?.waypoints != null) {
+    if (!Array.isArray(trip.waypoints) || trip.waypoints.some((w) => !isValidPoint(w))) errors.push('Points de passage invalides');
+    else if (trip.waypoints.length > MAX_WAYPOINTS) errors.push(`${MAX_WAYPOINTS} points de passage au maximum`);
+  }
+  if (trip?.train?.enabled) {
+    const t = trip.train;
+    if (!isStation(t.from)) errors.push('Train : choisissez la gare de départ');
+    if (!isStation(t.to)) errors.push('Train : choisissez la gare d’arrivée');
+    if (isStation(t.from) && isStation(t.to) && t.from.uic === t.to.uic) errors.push('Train : la gare d’arrivée doit être différente de la gare de départ');
+    if (!Number.isInteger(t.marginMin) || t.marginMin < MARGIN_MIN || t.marginMin > MARGIN_MAX) {
+      errors.push(`Marge de correspondance : nombre entier de minutes entre ${MARGIN_MIN} et ${MARGIN_MAX}`);
+    }
+  }
   return { ok: errors.length === 0, errors };
+}
+
+/** Gare enregistrée : nom et code UIC à 8 chiffres. */
+export function isStation(s) {
+  return s != null && typeof s.name === 'string' && s.name.length > 0 && /^\d{8}$/.test(String(s.uic ?? ''));
 }
 
 /** ANO-06 : départ du soir au plus tard égal à celui du matin (avertissement non bloquant). */
@@ -161,4 +184,19 @@ export function shouldNotify({ now, trip, settings, lastNotifiedDay }) {
   let end = atTime(now, trip.evening);
   if (end <= start) end = new Date(start.getTime() + 12 * 60 * 60 * 1000);
   return now >= start && now < end;
+}
+
+/** Même heure locale, `n` jours calendaires plus tard. */
+export function addDays(date, n) {
+  return new Date(date.getFullYear(), date.getMonth(), date.getDate() + n, date.getHours(), date.getMinutes(), date.getSeconds(), date.getMilliseconds());
+}
+
+/**
+ * RG-15 : vues de l'accueil. « Aujourd'hui » toujours ; « Demain » seulement si le jour calendaire
+ * suivant est un jour de travail.
+ */
+export function homeViews(now, workdays) {
+  const views = [{ id: 'today', label: 'Aujourd’hui', offset: 0 }];
+  if (isWorkingDay(addDays(now, 1), workdays)) views.push({ id: 'tomorrow', label: 'Demain', offset: 1 });
+  return views;
 }

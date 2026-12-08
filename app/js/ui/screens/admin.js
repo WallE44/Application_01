@@ -2,7 +2,9 @@
 import { ROLES } from '../../core/auth.js';
 import { LOG_TYPES } from '../../core/logs.js';
 import { loadSettings } from '../../core/service.js';
-import { DEFAULT_SETTINGS, validateSettings, WEATHER_SOURCES } from '../../core/settings.js';
+import { fetchTimetable, TIMETABLE_MAX_AGE_MS } from '../../core/opendata.js';
+import { DEFAULT_SETTINGS, TRAIN_PROVIDERS, validateSettings, WEATHER_SOURCES } from '../../core/settings.js';
+import { testKey } from '../../core/trains.js';
 import { KEYS } from '../../core/store.js';
 import { alertBox, fmtDateTime, h, mount, timeInput } from '../dom.js';
 
@@ -27,6 +29,7 @@ const FIELDS = [
 ];
 
 const LABELS = Object.fromEntries(FIELDS.map(([key, label]) => [key, label]));
+const PROVIDER_LABELS = { 'open-data': 'Open data SNCF (sans clé)', 'api-sncf': 'API SNCF (api.sncf.com, clé)' };
 
 export async function renderAdminParams(view, ctx) {
   const s = await loadSettings(ctx.store);
@@ -38,6 +41,39 @@ export async function renderAdminParams(view, ctx) {
   });
   inputs.notifyTime = timeInput('p-notifyTime', s.notifyTime, 'Heure de notification');
   inputs.weatherSource = h('select', { id: 'p-weatherSource' }, WEATHER_SOURCES.map((w) => h('option', { value: w, selected: w === s.weatherSource }, 'Open-Meteo')));
+  // v2 : section Trains (EXG-25). La clé est masquée et n'apparaît jamais dans les journaux (ENF-10).
+  inputs.trainProvider = h('select', { id: 'p-trainProvider' }, TRAIN_PROVIDERS.map((p) => h('option', { value: p, selected: p === s.trainProvider }, PROVIDER_LABELS[p])));
+  inputs.sncfKey = h('input', { type: 'password', id: 'p-sncfKey', value: s.sncfKey, autocomplete: 'off', autocapitalize: 'none', spellcheck: false, placeholder: 'Facultative avec l’open data' });
+  const keyResult = h('p', { class: 'small', id: 'key-result', role: 'status' });
+  // ANO-V2-02 : date du fichier des horaires sans clé, alerte si la tâche de nuit ne l'a plus mis à jour
+  const timetableInfo = h('div', { class: 'small', id: 'timetable-info', role: 'status' }, 'Horaires sans clé : vérification…');
+  fetchTimetable()
+    .then((tt) => {
+      const at = Date.parse(tt.generatedAt);
+      if (!Number.isFinite(at)) throw new Error('date absente');
+      const d = new Date(at);
+      const label = `Horaires sans clé préparés le ${d.toLocaleDateString('fr-FR')} à ${d.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}`;
+      if (Date.now() - at > TIMETABLE_MAX_AGE_MS) mount(timetableInfo, alertBox(`${label} : plus de 2 jours, la tâche de nuit GitHub ne tourne plus (onglet Actions du dépôt, workflow « Tests et publication »).`, 'warn'));
+      else mount(timetableInfo, h('p', { class: 'muted small' }, `${label}.`));
+    })
+    .catch((e) => mount(timetableInfo, alertBox(`Horaires sans clé introuvables (${e.message}).`, 'warn')));
+  const testBtn = h(
+    'button',
+    {
+      type: 'button',
+      id: 'test-key',
+      onclick: async () => {
+        testBtn.disabled = true;
+        keyResult.textContent = 'Test en cours…';
+        const r = await testKey(inputs.sncfKey.value);
+        keyResult.textContent = r.ok ? '✓ Clé valide' : `✗ ${r.message}`;
+        keyResult.className = `small ${r.ok ? 'ok' : 'bad'}`;
+        await ctx.logger.log('admin', `Test de la clé API SNCF : ${r.ok ? 'clé valide' : r.message}`);
+        testBtn.disabled = false;
+      },
+    },
+    'Tester la clé',
+  );
 
   const form = h(
     'form',
@@ -53,7 +89,8 @@ export async function renderAdminParams(view, ctx) {
         for (const k of v.defaulted) inputs[k].value = v.value[k];
         await ctx.store.set(KEYS.settings, v.value);
         Object.assign(s, v.value);
-        const changed = Object.keys(v.value).filter((k) => v.value[k] !== before[k]);
+        inputs.sncfKey.value = v.value.sncfKey;
+        const changed = Object.keys(v.value).filter((k) => v.value[k] !== before[k]).map((k) => (k === 'sncfKey' ? 'clé API SNCF' : k));
         await ctx.logger.log('admin', `Paramètres modifiés : ${changed.join(', ') || 'aucun changement'}`);
         const reset = v.defaulted.map((k) => `${LABELS[k]} : ${String(v.value[k]).replace('.', ',')}`);
         mount(
@@ -69,6 +106,19 @@ export async function renderAdminParams(view, ctx) {
     },
     h('div', { class: 'card' }, fields.slice(0, 3), h('h3', {}, 'Pluie'), fields.slice(3, 6), h('h3', {}, 'Gants et trajet'), fields.slice(6)),
     h('div', { class: 'card' }, h('label', { for: 'p-notifyTime-h' }, 'Heure de notification'), inputs.notifyTime, h('label', { for: 'p-weatherSource' }, 'Source météo'), inputs.weatherSource),
+    h(
+      'div',
+      { class: 'card', id: 'trains-params' },
+      h('h3', {}, 'Trains'),
+      h('label', { for: 'p-trainProvider' }, 'Fournisseur trains'),
+      inputs.trainProvider,
+      timetableInfo,
+      h('label', { for: 'p-sncfKey' }, 'Clé API SNCF (token développeur)'),
+      inputs.sncfKey,
+      h('p', { class: 'muted small' }, 'Clé utilisée seulement avec le fournisseur « API SNCF ». Gratuite, à demander sur numerique.sncf.com. Elle reste sur ce téléphone et n’est envoyée qu’à api.sncf.com.'),
+      h('div', { class: 'actions' }, testBtn),
+      keyResult,
+    ),
     msg,
     h('button', { type: 'submit', class: 'primary block', id: 'save-params' }, 'Enregistrer les paramètres'),
   );

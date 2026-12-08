@@ -2,7 +2,7 @@
 import { KEYS } from './store.js';
 
 export const MAX_LOGS = 200;
-export const LOG_TYPES = Object.freeze({ auth: 'Connexion', weather: 'Météo', error: 'Erreur', admin: 'Admin' });
+export const LOG_TYPES = Object.freeze({ auth: 'Connexion', weather: 'Météo', train: 'Train', error: 'Erreur', admin: 'Admin' });
 
 export function createLogger(store, { now = () => Date.now(), max = MAX_LOGS } = {}) {
   let chain = Promise.resolve();
